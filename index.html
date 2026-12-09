@@ -89,6 +89,14 @@
   .meta { color:var(--muted); font-size:14px; }
   .badges { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
   .badge { padding:2px 10px; border-radius:999px; font-size:11px; font-weight:700; letter-spacing:.3px; }
+  select { width:100%; font:inherit; padding:12px; margin:6px 0 4px; border:2px solid var(--blue);
+    border-radius:10px; background:var(--card); color:var(--text); }
+  .sub { color:var(--muted); font-size:13px; margin:-4px 0 8px; }
+  .item { padding:12px 0; border-top:1px solid var(--line); }
+  .item-top { display:flex; justify-content:space-between; align-items:center; gap:10px; font-weight:700; font-size:17px; }
+  .short { font-weight:600; margin:4px 0 2px; }
+  .full { color:var(--muted); font-size:14px; margin:2px 0 0; }
+  .tag { font-size:11px; font-weight:700; padding:2px 10px; border-radius:999px; background:#6F35FC; color:#fff; flex:none; }
   noscript p { padding:16px; }
 </style>
 </head>
@@ -336,9 +344,93 @@
     return { genus, text: latest.flavor_text.replace(/\s+/g, " ").trim(), version: pretty(latest.version.name) };
   }
 
+  /* ----- Battle: pure logic & data ----- */
+  const MULT = { 4:"×4", 2:"×2", 0.5:"×½", 0.25:"×¼", 0:"×0" };
+  function typeEffectiveness(payloads) {
+    const def = {}, strong = new Set();
+    for (const t of payloads) {
+      const r = t.damage_relations;
+      r.double_damage_from.forEach((x) => { def[x.name] = (def[x.name] ?? 1) * 2; });
+      r.half_damage_from.forEach((x) => { def[x.name] = (def[x.name] ?? 1) * 0.5; });
+      r.no_damage_from.forEach((x) => { def[x.name] = (def[x.name] ?? 1) * 0; });
+      r.double_damage_to.forEach((x) => strong.add(x.name));
+    }
+    const list = (f, cmp) => Object.entries(def).filter(([, m]) => f(m)).sort(cmp);
+    return {
+      weak: list((m) => m > 1, (a, b) => b[1] - a[1] || a[0].localeCompare(b[0])),
+      resist: list((m) => m > 0 && m < 1, (a, b) => a[1] - b[1] || a[0].localeCompare(b[0])),
+      immune: list((m) => m === 0, (a, b) => a[0].localeCompare(b[0])).map(([n]) => n),
+      strong: [...strong].sort()
+    };
+  }
+  const GAME_LABELS = { "red-blue":"Red / Blue", yellow:"Yellow", "gold-silver":"Gold / Silver", crystal:"Crystal",
+    "ruby-sapphire":"Ruby / Sapphire", emerald:"Emerald", "firered-leafgreen":"FireRed / LeafGreen",
+    "diamond-pearl":"Diamond / Pearl", platinum:"Platinum", "heartgold-soulsilver":"HeartGold / SoulSilver",
+    "black-white":"Black / White", colosseum:"Colosseum", xd:"XD: Gale of Darkness", "black-2-white-2":"Black 2 / White 2",
+    "x-y":"X / Y", "omega-ruby-alpha-sapphire":"Omega Ruby / Alpha Sapphire", "sun-moon":"Sun / Moon",
+    "ultra-sun-ultra-moon":"Ultra Sun / Ultra Moon", "lets-go-pikachu-lets-go-eevee":"Let’s Go Pikachu / Eevee",
+    "sword-shield":"Sword / Shield", "the-isle-of-armor":"Isle of Armor", "the-crown-tundra":"Crown Tundra",
+    "brilliant-diamond-and-shining-pearl":"Brilliant Diamond / Shining Pearl", "legends-arceus":"Legends: Arceus",
+    "scarlet-violet":"Scarlet / Violet", "the-teal-mask":"The Teal Mask", "the-indigo-disk":"The Indigo Disk", "legends-za":"Legends: Z-A" };
+  // Only moves learned at a specific level (level 0 = on evolution is skipped).
+  const isLevel = (x) => x.move_learn_method.name === "level-up" && (x.level_learned_at || 0) > 0;
+  function levelUpGames(d) {
+    const m = new Map();
+    for (const mv of d.moves || []) for (const x of mv.version_group_details || []) if (isLevel(x)) m.set(x.version_group.name, idFromUrl(x.version_group.url));
+    return [...m].sort((a, b) => b[1] - a[1]).map(([name]) => ({ name, label: GAME_LABELS[name] || pretty(name) }));
+  }
+  function levelUpMoves(d, group) {
+    const out = [];
+    for (const mv of d.moves || []) {
+      const x = (mv.version_group_details || []).find((y) => y.version_group.name === group && isLevel(y));
+      if (x) out.push({ name: mv.move.name, url: mv.move.url, level: x.level_learned_at });
+    }
+    return out;
+  }
+  const clean = (t) => t.replace(/\s+/g, " ").trim();
+  async function fetchMove(url) {
+    const m = await api(url);
+    const e = (m.effect_entries || []).find((x) => x.language.name === "en");
+    let t = e ? e.short_effect || e.effect || "" : "";
+    if (!t) { const f = (m.flavor_text_entries || []).filter((x) => x.language.name === "en"); if (f.length) t = f[f.length - 1].flavor_text; }
+    t = t.split("$effect_chance").join(m.effect_chance == null ? "" : m.effect_chance);
+    return { name: m.name, type: m.type.name, category: m.damage_class.name, power: m.power, accuracy: m.accuracy, pp: m.pp, desc: clean(t) };
+  }
+  // Best damaging moves first: power x accuracy, x1.5 for same-type (STAB). Status moves fill leftover spots.
+  function rankMoves(moves, own, limit = 15) {
+    const all = moves.filter(Boolean).map((m) => ({ ...m, stab: !!m.power && own.includes(m.type) }));
+    const score = (m) => m.power * ((m.accuracy || 100) / 100) * (m.stab ? 1.5 : 1);
+    const dmg = all.filter((m) => m.power).sort((a, b) => score(b) - score(a));
+    const status = all.filter((m) => !m.power).sort((a, b) => a.name.localeCompare(b.name));
+    return dmg.concat(status).slice(0, limit);
+  }
+  async function fetchAbility(entry) {
+    const base = { name: entry.ability.name, hidden: !!entry.is_hidden, slot: entry.slot || 0, short: "", full: "" };
+    try {
+      const a = await api(entry.ability.url);
+      const e = (a.effect_entries || []).find((x) => x.language.name === "en");
+      if (e) { base.short = clean(e.short_effect || ""); base.full = clean(e.effect || ""); }
+      if (!base.short && !base.full) {
+        const f = (a.flavor_text_entries || []).filter((x) => x.language.name === "en");
+        if (f.length) base.short = clean(f[f.length - 1].flavor_text);
+      }
+    } catch (err) { base.short = "Could not load details."; }
+    if (base.full === base.short) base.full = "";
+    return base;
+  }
+  // Run fn over items with at most n requests in flight; failures become null.
+  async function pool(items, fn, n = 8) {
+    const out = new Array(items.length);
+    let i = 0;
+    await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => {
+      while (i < items.length) { const k = i++; try { out[k] = await fn(items[k]); } catch (e) { out[k] = null; } }
+    }));
+    return out;
+  }
+
   /* ----- Tabs & panels ----- */
-  const TABS = [["summary", "Summary"], ["images", "Images"], ["about", "About"], ["catch", "Catch It"], ["json", "JSON"]];
-  const S = { d: null, species: null, evo: null, enc: null, tab: "summary" }; // state for the Pokémon on screen
+  const TABS = [["summary", "Summary"], ["images", "Images"], ["about", "About"], ["catch", "Catch It"], ["battle", "Battle"], ["json", "JSON"]];
+  const S = { d: null, species: null, evo: null, enc: null, battle: null, tab: "summary" }; // state for the Pokémon on screen
   const note = (msg) => h("p", { class: "note", style: "margin-top:14px" }, msg);
 
   function renderPokemon(d) {
@@ -377,7 +469,7 @@
   function renderPanel() {
     const p = $("panel");
     if (!p || !S.d) return;
-    ({ summary: panelSummary, images: panelImages, about: panelAbout, catch: panelCatch, json: panelJson })[S.tab](p);
+    ({ summary: panelSummary, images: panelImages, about: panelAbout, catch: panelCatch, battle: panelBattle, json: panelJson })[S.tab](p);
   }
 
   function panelSummary(p) {
@@ -425,6 +517,84 @@
           h("div", { class: "meta" }, e.meta),
           h("div", { class: "badges" }, e.badges.map((b) =>
             h("span", { class: "badge", style: "background:" + b.color + ";color:" + textOn(b.color) }, b.label))))))))));
+  }
+
+  function panelBattle(p) {
+    p.replaceChildren(h("div", {}, h("div", { id: "bt-types" }), h("div", { id: "bt-abil" }), h("div", { id: "bt-moves" })));
+    if (!S.battle) {
+      const mine = token, B = (S.battle = { types: null, abil: null, game: "", moves: null, games: levelUpGames(S.d) });
+      const done = (key, val, fill) => { if (mine === token && S.battle === B) { B[key] = val; fill(); } };
+      Promise.all(S.d.types.map((t) => api(t.type.url))).then(typeEffectiveness)
+        .then((r) => done("types", r, fillTypes), () => done("types", "err", fillTypes));
+      Promise.all(S.d.abilities.map(fetchAbility))
+        .then((r) => done("abil", r.sort((a, b) => a.hidden - b.hidden || a.slot - b.slot), fillAbil), () => done("abil", "err", fillAbil));
+    }
+    fillTypes(); fillAbil(); fillMoves();
+  }
+  function fillTypes() {
+    const box = $("bt-types"), t = S.battle && S.battle.types;
+    if (!box) return;
+    if (t === null) { box.replaceChildren(note("Loading type matchups…")); return; }
+    if (t === "err") { box.replaceChildren(note("Couldn’t load type matchups.")); return; }
+    const chip = (n, m) => h("span", { class: "chip", style: "background:" + (TYPE_COLORS[n] || "#777") + ";color:" + textOn(TYPE_COLORS[n] || "#777777") },
+      pretty(n) + (m == null ? "" : "  " + (MULT[m] || "×" + m)));
+    const sec = (title, sub, items, none) => [h("h3", {}, title), h("p", { class: "sub" }, sub),
+      items.length ? h("div", { class: "chips" }, items.map(([n, m]) => chip(n, m))) : h("p", { class: "note" }, none)];
+    box.replaceChildren(h("div", {},
+      sec("Weak to", "Attacks of these types do extra damage to it", t.weak, "No weaknesses"),
+      sec("Resistant to", "Takes reduced damage from these types", t.resist, "No resistances"),
+      sec("Immune to", "Takes no damage from these types", t.immune.map((n) => [n, null]), "No immunities"),
+      sec("Strong against", "Its own types hit these super effectively (×2)", t.strong.map((n) => [n, null]), "None")));
+  }
+  function fillAbil() {
+    const box = $("bt-abil"), a = S.battle && S.battle.abil;
+    if (!box) return;
+    if (a === null) { box.replaceChildren(h("h3", {}, "Abilities"), note("Loading abilities…")); return; }
+    if (a === "err" || !a.length) { box.replaceChildren(h("h3", {}, "Abilities"), note(a === "err" ? "Couldn’t load abilities." : "No abilities listed.")); return; }
+    box.replaceChildren(h("div", {}, h("h3", {}, "Abilities"),
+      h("p", { class: "sub" }, "Each ability’s trigger and effect, as described in the game data."),
+      a.map((x) => h("div", { class: "item" },
+        h("div", { class: "item-top" }, h("span", {}, pretty(x.name)), x.hidden ? h("span", { class: "tag" }, "Hidden") : null),
+        x.short ? h("p", { class: "short" }, x.short) : null,
+        x.full ? h("p", { class: "full" }, x.full) : null))));
+  }
+  function fillMoves() {
+    const box = $("bt-moves"), B = S.battle;
+    if (!box || !B) return;
+    const head = h("h3", {}, "Level-up moves");
+    if (!B.games.length) { box.replaceChildren(head, note("No level-up move data available.")); return; }
+    const sel = h("select", { "aria-label": "Choose a game" }, h("option", { value: "" }, "Choose a game…"),
+      B.games.map((g) => h("option", { value: g.name }, g.label)));
+    sel.value = B.game;
+    sel.addEventListener("change", () => pickGame(sel.value));
+    let body;
+    if (B.moves === null) body = note("Pick a game to see the moves it learns by leveling up.");
+    else if (B.moves === "loading") body = note("Loading moves…");
+    else if (B.moves === "err") body = note("Couldn’t load moves.");
+    else if (!B.moves.length) body = note("No level-up moves found for this game.");
+    else body = h("div", {}, h("p", { class: "sub", style: "margin-top:10px" },
+        "Ranked by power × accuracy, ×1.5 for same-type (STAB) moves."),
+      B.moves.map((m) => h("div", { class: "item" },
+        h("div", { class: "item-top" }, h("span", {}, pretty(m.name)),
+          h("span", { class: "chip", style: "background:" + (TYPE_COLORS[m.type] || "#777") + ";color:" + textOn(TYPE_COLORS[m.type] || "#777777") }, pretty(m.type))),
+        h("div", { class: "meta" }, [pretty(m.category), "Power " + (m.power || "–"), "Accuracy " + (m.accuracy ? m.accuracy + "%" : "–"),
+          "PP " + m.pp, m.stab ? "STAB" : null, "Level " + m.level].filter(Boolean).join("  ·  ")),
+        m.desc ? h("p", { class: "full" }, m.desc) : null)));
+    box.replaceChildren(head, sel, body);
+  }
+  async function pickGame(group) {
+    const B = S.battle, mine = token;
+    B.game = group;
+    if (!group) { B.moves = null; fillMoves(); return; }
+    B.moves = "loading"; fillMoves();
+    const chosen = levelUpMoves(S.d, group);
+    const own = S.d.types.map((t) => t.type.name);
+    let result;
+    try {
+      const infos = await pool(chosen, (c) => fetchMove(c.url));
+      result = rankMoves(infos.map((m, i) => m && { ...m, level: chosen[i].level }), own);
+    } catch (e) { result = "err"; }
+    if (mine === token && S.battle === B && B.game === group) { B.moves = result; if (S.tab === "battle") fillMoves(); }
   }
 
   function renderEvolution(box, rows, currentSpecies) {
@@ -477,7 +647,7 @@
     try {
       const d = await getPokemon(name);
       if (mine !== token) return;
-      Object.assign(S, { d, species: null, evo: null, enc: null });
+      Object.assign(S, { d, species: null, evo: null, enc: null, battle: null });
       $("q").value = d.name;
       document.title = pretty(d.name) + " – Pokédex";
       renderPokemon(d);
