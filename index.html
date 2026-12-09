@@ -45,7 +45,7 @@
   .chip { padding:3px 12px; border-radius:999px; font-size:13px; font-weight:700; }
   h3 { margin:22px 0 8px; font-size:15px; color:var(--red); }
   hr { border:0; border-top:1px solid var(--line); margin:20px 0 0; }
-  dl { display:grid; grid-template-columns:auto 1fr; gap:6px 16px; margin:18px 0 0; }
+  dl { display:grid; grid-template-columns:auto 1fr; gap:6px 16px; margin:14px 0 0; }
   dt { color:var(--muted); } dd { margin:0; }
   .hidden-tag { color:var(--muted); font-size:13px; }
   .stat { display:grid; grid-template-columns:8.5rem 2.4rem 1fr; gap:8px; align-items:center; padding:4px 0; }
@@ -64,6 +64,31 @@
   .pill.me { background:var(--red); border-color:var(--red); color:#fff; }
   .num { font-size:12px; color:var(--muted); margin:3px 0 0 4px; }
   .note { color:var(--muted); font-size:14px; margin:0; }
+  .tabs { display:flex; gap:2px; overflow-x:auto; margin:18px -16px 0; padding:0 10px;
+    border-bottom:1px solid var(--line); scrollbar-width:none; }
+  .tabs::-webkit-scrollbar { display:none; }
+  .tab { flex:none; background:none; color:var(--muted); border-radius:0; padding:12px 14px;
+    border-bottom:3px solid transparent; margin-bottom:-1px; }
+  .tab[aria-selected="true"] { color:var(--red); border-bottom-color:var(--red); }
+  #panel { padding-top:6px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:12px; margin-top:12px; }
+  figure { margin:0; }
+  figure img { width:100%; aspect-ratio:1; object-fit:contain; background:var(--bg); border-radius:12px; display:block; }
+  figure img.px { image-rendering:pixelated; }
+  figcaption { font-size:12px; color:var(--muted); margin-top:4px; text-align:center; }
+  .genus { margin:14px 0 6px; font-size:13px; font-weight:700; letter-spacing:.4px; color:var(--red); }
+  .flavor { margin:0 0 8px; font-size:18px; line-height:1.5; }
+  pre.json { margin:14px 0 0; padding:12px; max-height:70vh; overflow:auto; font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;
+    background:var(--bg); border-radius:10px; }
+  details { border:1px solid var(--line); border-radius:12px; margin:0 0 8px; }
+  summary { padding:12px 14px; min-height:44px; cursor:pointer; font-weight:700; color:var(--red); }
+  .enc { padding:10px 14px; border-top:1px solid var(--line); }
+  .enc-top { display:flex; justify-content:space-between; gap:10px; font-weight:600; }
+  .enc.cont .enc-loc { color:var(--muted); }
+  .chance { color:var(--blue); flex:none; }
+  .meta { color:var(--muted); font-size:14px; }
+  .badges { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
+  .badge { padding:2px 10px; border-radius:999px; font-size:11px; font-weight:700; letter-spacing:.3px; }
   noscript p { padding:16px; }
 </style>
 </head>
@@ -221,7 +246,6 @@
         a.is_hidden ? h("span", { class: "hidden-tag" }, " (hidden)") : null));
     const total = d.stats.reduce((n, s) => n + s.base_stat, 0);
     return [
-      h("hr"),
       h("dl", {},
         h("dt", {}, "Height"), h("dd", {}, (d.height / 10).toFixed(1) + " m"),
         h("dt", {}, "Weight"), h("dd", {}, (d.weight / 10).toFixed(1) + " kg"),
@@ -238,12 +262,100 @@
     ];
   }
 
+  /* ----- Catch It & Images: pure logic ----- */
+  const METHODS = { walk:"Walking", surf:"Surfing", "only-one":"Single encounter", gift:"Gift",
+    "old-rod":"Old Rod", "good-rod":"Good Rod", "super-rod":"Super Rod", "rock-smash":"Rock Smash" };
+  const COND_ORDER = ["time", "season", "swarm", "radio", "radar", "slot2", "starter"];
+  const condRank = (n) => { const i = COND_ORDER.indexOf(n.split("-")[0]); return i < 0 ? 99 : i; };
+  function condBadge(name) {
+    const i = name.indexOf("-"), pre = i < 0 ? name : name.slice(0, i), rest = i < 0 ? "" : name.slice(i + 1);
+    const nice = rest ? pretty(rest) : "";
+    let label, color = "#5F6B8A";
+    if (pre === "time") { label = nice; color = { morning:"#E8912D", day:"#D9A400", night:"#3B4CCA" }[rest] || color; }
+    else if (pre === "season") { label = nice; color = "#2E9E5B"; }
+    else if (pre === "swarm") { if (rest === "yes") { label = "Swarm"; color = "#EE1515"; } else label = "No swarm"; }
+    else if (pre === "radio") label = rest === "off" ? "Radio off" : nice + " radio";
+    else if (pre === "radar") label = rest === "on" ? "PokéRadar" : "No radar";
+    else if (pre === "slot2") label = rest === "none" ? "No GBA game" : nice + " in GBA slot";
+    else if (pre === "starter") label = "Starter: " + nice;
+    else label = pretty(name);
+    return { label: label.toUpperCase(), color };
+  }
+  // Games -> locations -> ways to find it. Slots with the same method + conditions add together.
+  function buildCatch(encs) {
+    const games = {};
+    for (const area of encs) {
+      const loc = pretty(area.location_area.name);
+      for (const vd of area.version_details || []) {
+        const v = vd.version, g = games[v.name] || (games[v.name] = { id: idFromUrl(v.url), locs: {} });
+        const groups = g.locs[loc] || (g.locs[loc] = {});
+        for (const ed of vd.encounter_details || []) {
+          const conds = (ed.condition_values || []).map((c) => c.name).sort();
+          const key = ed.method.name + "|" + conds.join(",");
+          const info = groups[key] || (groups[key] = { method: ed.method.name, conds, chance: 0, min: 999, max: 0 });
+          info.chance += ed.chance || 0;
+          info.min = Math.min(info.min, ed.min_level == null ? 999 : ed.min_level);
+          info.max = Math.max(info.max, ed.max_level || 0);
+        }
+      }
+    }
+    return Object.entries(games).sort((a, b) => a[1].id - b[1].id).map(([name, g]) => {
+      const entries = [], locs = Object.keys(g.locs).sort();
+      for (const loc of locs) {
+        Object.values(g.locs[loc]).sort((a, b) => b.chance - a.chance).forEach((info, i) => {
+          const meta = [METHODS[info.method] || pretty(info.method)];
+          if (info.max > 0) meta.push(info.min === info.max ? "Level " + info.max : "Levels " + info.min + "–" + info.max);
+          const ch = Math.min(Math.round(info.chance), 100);
+          entries.push({ location: loc, cont: i > 0, chance: ch > 0 ? ch + "%" : "", meta: meta.join("  ·  "),
+            badges: info.conds.length ? info.conds.slice().sort((x, y) => condRank(x) - condRank(y)).map(condBadge)
+                                      : [{ label: "NO CONDITIONS", color: "#9AA0A6" }] });
+        });
+      }
+      return { header: pretty(name) + "  (" + locs.length + " location" + (locs.length !== 1 ? "s" : "") + ")", entries };
+    });
+  }
+  // Best-quality images first; SVGs skipped. Official artwork, Home renders, standard sprites, Showdown.
+  function collectImages(sp, limit = 15) {
+    const o = sp.other || {};
+    const groups = [["Official artwork", o["official-artwork"] || {}], ["Home", o.home || {}],
+      ["Standard", Object.fromEntries(Object.entries(sp).filter(([, v]) => typeof v === "string"))],
+      ["Showdown", o.showdown || {}]];
+    const out = [];
+    for (const [label, g] of groups)
+      for (const [k, url] of Object.entries(g))
+        if (typeof url === "string" && !/\.svg$/i.test(url))
+          out.push({ cap: label + " · " + k.replace(/_/g, " "), url, px: label !== "Official artwork" && label !== "Home" });
+    return out.slice(0, limit);
+  }
+  function latestEnglish(sp) {
+    const en = (sp.flavor_text_entries || []).filter((e) => e.language.name === "en");
+    const g = (sp.genera || []).find((x) => x.language.name === "en");
+    const genus = g ? g.genus : "";
+    if (!en.length) return { genus, text: "No English description available.", version: "" };
+    const latest = en.reduce((a, b) => (idFromUrl(b.version.url) > idFromUrl(a.version.url) ? b : a));
+    return { genus, text: latest.flavor_text.replace(/\s+/g, " ").trim(), version: pretty(latest.version.name) };
+  }
+
+  /* ----- Tabs & panels ----- */
+  const TABS = [["summary", "Summary"], ["images", "Images"], ["about", "About"], ["catch", "Catch It"], ["json", "JSON"]];
+  const S = { d: null, species: null, evo: null, enc: null, tab: "summary" }; // state for the Pokémon on screen
+  const note = (msg) => h("p", { class: "note", style: "margin-top:14px" }, msg);
+
   function renderPokemon(d) {
     const types = d.types.map((t) => t.type.name);
     const art = (d.sprites.other && d.sprites.other["official-artwork"] && d.sprites.other["official-artwork"].front_default)
       || d.sprites.front_default || "";
     const img = h("img", { id: "art", src: art, alt: pretty(d.name), decoding: "async" });
     img.addEventListener("error", () => { if (d.sprites.front_default && img.src !== d.sprites.front_default) img.src = d.sprites.front_default; });
+    const tabs = h("div", { class: "tabs", role: "tablist" }, TABS.map(([id, label]) =>
+      h("button", { type: "button", class: "tab", role: "tab", id: "tab-" + id, "data-tab": id, "aria-selected": String(id === S.tab) }, label)));
+    tabs.addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) setTab(b.dataset.tab); });
+    tabs.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+      const ids = TABS.map((t) => t[0]);
+      const next = ids[(ids.indexOf(S.tab) + (e.key === "ArrowRight" ? 1 : -1) + ids.length) % ids.length];
+      setTab(next); $("tab-" + next).focus();
+    });
     $("result").replaceChildren(h("section", { class: "card" },
       h("div", { class: "top" }, img,
         h("div", {},
@@ -251,14 +363,71 @@
           h("p", { class: "id" }, "#" + pad3(d.id)),
           h("div", { class: "chips" }, types.map((t) =>
             h("span", { class: "chip", style: "background:" + (TYPE_COLORS[t] || "#777") + ";color:" + textOn(TYPE_COLORS[t] || "#777777") }, pretty(t)))))),
-      renderSummary(d),
-      h("h3", {}, "Evolutions"),
-      h("div", { id: "evo" }, h("p", { class: "note" }, "Loading evolutions…"))));
+      tabs, h("div", { id: "panel", role: "tabpanel" })));
+    renderPanel();
   }
 
-  function renderEvolution(rows, currentSpecies) {
+  function setTab(id) {
+    S.tab = id;
+    document.querySelectorAll(".tab").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === id)));
+    $("tab-" + id).scrollIntoView({ block: "nearest", inline: "nearest" });
+    renderPanel();
+  }
+
+  function renderPanel() {
+    const p = $("panel");
+    if (!p || !S.d) return;
+    ({ summary: panelSummary, images: panelImages, about: panelAbout, catch: panelCatch, json: panelJson })[S.tab](p);
+  }
+
+  function panelSummary(p) {
+    p.replaceChildren(h("div", {}, renderSummary(S.d), h("h3", {}, "Evolutions"), h("div", { id: "evo" })));
+    fillEvo();
+  }
+  function fillEvo() {
     const box = $("evo");
     if (!box) return;
+    if (S.evo === null) box.replaceChildren(h("p", { class: "note" }, "Loading evolutions…"));
+    else if (S.evo === "err") box.replaceChildren(h("p", { class: "note" }, "Couldn’t load evolutions."));
+    else renderEvolution(box, S.evo, S.d.species.name);
+  }
+  function panelImages(p) {
+    const items = collectImages(S.d.sprites);
+    if (!items.length) { p.replaceChildren(note("No images available.")); return; }
+    p.replaceChildren(h("div", { class: "grid" }, items.map((it) => h("figure", {},
+      h("img", { src: it.url, loading: "lazy", decoding: "async", alt: it.cap, class: it.px ? "px" : null }),
+      h("figcaption", {}, it.cap)))));
+  }
+  function panelAbout(p) {
+    if (S.species === null) { p.replaceChildren(note("Loading description…")); return; }
+    if (S.species === "err") { p.replaceChildren(note("Couldn’t load the description.")); return; }
+    const e = latestEnglish(S.species);
+    p.replaceChildren(h("div", {}, e.genus ? h("p", { class: "genus" }, e.genus.toUpperCase()) : null,
+      h("p", { class: "flavor" }, e.text), e.version ? h("p", { class: "note" }, "– Pokémon " + e.version) : null));
+  }
+  function panelJson(p) { p.replaceChildren(h("pre", { class: "json" }, JSON.stringify(S.d, null, 2))); }
+  function panelCatch(p) {
+    if (S.enc === null) {                       // first visit: fetch, then redraw
+      S.enc = "loading";
+      const mine = token;
+      api(S.d.location_area_encounters).then(buildCatch)
+        .then((r) => r, () => "err")
+        .then((r) => { if (mine === token) { S.enc = r; if (S.tab === "catch") renderPanel(); } });
+    }
+    if (S.enc === "loading") { p.replaceChildren(note("Loading encounters…")); return; }
+    if (S.enc === "err") { p.replaceChildren(note("Couldn’t load encounters.")); return; }
+    if (!S.enc.length) { p.replaceChildren(note("No wild encounters found. This Pokémon may only be available by evolution, gift, or trade, or the games lack encounter data.")); return; }
+    p.replaceChildren(h("div", {}, note("Tap a game to see where to find it."),
+      h("div", { style: "margin-top:10px" }, S.enc.map((g) => h("details", { open: S.enc.length === 1 },
+        h("summary", {}, g.header),
+        g.entries.map((e) => h("div", { class: "enc" + (e.cont ? " cont" : "") },
+          h("div", { class: "enc-top" }, h("span", { class: "enc-loc" }, e.location), h("span", { class: "chance" }, e.chance)),
+          h("div", { class: "meta" }, e.meta),
+          h("div", { class: "badges" }, e.badges.map((b) =>
+            h("span", { class: "badge", style: "background:" + b.color + ";color:" + textOn(b.color) }, b.label))))))))));
+  }
+
+  function renderEvolution(box, rows, currentSpecies) {
     if (rows.length < 2) { box.replaceChildren(h("p", { class: "note" }, "This Pokémon doesn’t evolve.")); return; }
     box.replaceChildren(
       h("p", { class: "note", style: "margin-bottom:8px" }, "Tap a Pokémon to view it."),
@@ -282,6 +451,24 @@
   /* ================= Flow ================= */
   let token = 0; // newest search wins; older responses are ignored
 
+  async function loadSpecies(d, mine) {
+    try {
+      const sp = await api(d.species.url);
+      if (mine !== token) return;
+      S.species = sp;
+      if (S.tab === "about") renderPanel();
+      const chain = await api(sp.evolution_chain.url);
+      if (mine !== token) return;
+      S.evo = flattenChain(chain.chain);
+    } catch (e) {
+      if (mine !== token) return;
+      if (S.species === null) S.species = "err";
+      S.evo = "err";
+    }
+    if (S.tab === "summary") fillEvo();
+    if (S.tab === "about") renderPanel();
+  }
+
   async function show(raw) {
     const name = slug(raw);
     if (!name) return;
@@ -290,17 +477,12 @@
     try {
       const d = await getPokemon(name);
       if (mine !== token) return;
+      Object.assign(S, { d, species: null, evo: null, enc: null });
       $("q").value = d.name;
       document.title = pretty(d.name) + " – Pokédex";
       renderPokemon(d);
       setStatus("Showing " + d.name + ".");
-      try {
-        const sp = await api(d.species.url);
-        const chain = await api(sp.evolution_chain.url);
-        if (mine === token) renderEvolution(flattenChain(chain.chain), d.species.name);
-      } catch (e) {
-        if (mine === token && $("evo")) $("evo").replaceChildren(h("p", { class: "note" }, "Couldn’t load evolutions."));
-      }
+      loadSpecies(d, mine);
     } catch (e) {
       if (mine !== token) return;
       setStatus(e.status === 404 ? "No Pokémon named “" + name + "” found." : "Request failed: " + e.message, true);
