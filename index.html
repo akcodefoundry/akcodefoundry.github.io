@@ -4,27 +4,35 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Pokédex</title>
+<meta name="theme-color" content="#d30f0f">
 <style>
   :root {
     --bg:#f2f2f2; --card:#fff; --text:#222224; --muted:#6b6b6b; --line:#e2e2e2;
     --red:#ee1515; --blue:#3b4cca; --yellow:#ffde00; --track:#e8e8ec; --fail:#c4161c;
+    /* theme (overridden per Pokémon type from JS) */
+    --hb:#d30f0f; --hink:#ffffff; --hstripe:#ffde00; --btn:#3b4cca;
+    --accent-l:#b30d0d; --accent-d:#ff6b70; --tint-l:#f2f2f2; --tint-d:#2a2a30;
+    --accent:var(--accent-l); --tint:var(--tint-l);
     color-scheme: light dark; box-sizing: border-box;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg:#121214; --card:#1c1c1f; --text:#f2f2f2; --muted:#a0a0a6;
-            --line:#2e2e33; --blue:#8c97ff; --track:#2e2e35; --fail:#ff6b70; }
+            --line:#2e2e33; --blue:#8c97ff; --track:#2e2e35; --fail:#ff6b70;
+            --accent:var(--accent-d); --tint:var(--tint-d); }
   }
   *, *::before, *::after { box-sizing: inherit; }
   html { -webkit-text-size-adjust: 100%; }
-  body { margin:0; background:var(--bg); color:var(--text);
+  body { margin:0; background:var(--bg); color:var(--text); display:flex; flex-direction:column; min-height:100vh;
     font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
     padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px); }
-  header { background:var(--red); border-bottom:4px solid var(--yellow); padding:16px; }
-  header h1 { margin:0; font-size:28px; color:#fff; letter-spacing:.5px; }
-  header p { margin:2px 0 0; color:var(--yellow); font-size:14px; }
-  main { max-width:680px; margin:0 auto; padding:16px; }
+  header { background:var(--hb); color:var(--hink); border-bottom:4px solid var(--hstripe); padding:14px 16px; }
+  header .home { display:flex; align-items:center; gap:12px; max-width:648px; margin:0 auto; color:inherit; text-decoration:none; }
+  header h1 { margin:0; font-size:28px; line-height:1.1; letter-spacing:.5px; }
+  header p { margin:2px 0 0; font-size:14px; opacity:.92; }
+  main { max-width:680px; width:100%; margin:0 auto; padding:16px; flex:1; display:flex; flex-direction:column; }
   .search { position:relative; display:flex; gap:10px; }
-  input { flex:1; min-width:0; font-size:16px; padding:12px; border:2px solid var(--blue);
+  .field { position:relative; flex:1; min-width:0; }
+  input { width:100%; font-size:16px; padding:12px 44px 12px 12px; border:2px solid var(--blue);
     border-radius:10px; background:var(--card); color:var(--text); }
   button { font:inherit; font-weight:600; padding:12px 20px; min-height:44px; border:0;
     border-radius:10px; background:#3b4cca; color:#fff; cursor:pointer; }
@@ -37,13 +45,21 @@
   #status { min-height:1.4em; margin:10px 2px; color:var(--muted); font-size:14px; }
   #status.error { color:var(--fail); }
   .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; }
-  .top { display:flex; gap:14px; align-items:center; }
-  #art { width:104px; height:104px; object-fit:contain; background:var(--bg); border-radius:12px; flex:none; }
-  .name { margin:0; font-size:26px; line-height:1.15; }
-  .id { margin:2px 0 8px; color:var(--muted); }
+  .hero { display:flex; gap:16px; align-items:center; padding:18px 16px; border-radius:20px; background:var(--tint); }
+  #art { width:128px; height:128px; object-fit:contain; background:#fff; border-radius:50%; flex:none; }
+  .name { margin:0; font-size:32px; line-height:1.1; }
+  .id { margin:4px 0 8px; opacity:.8; }
   .chips { display:flex; gap:6px; flex-wrap:wrap; }
   .chip { padding:3px 12px; border-radius:999px; font-size:13px; font-weight:700; }
-  h3 { margin:22px 0 8px; font-size:15px; color:var(--red); }
+  .stick { position:sticky; top:0; z-index:4; margin:14px -16px 0; background:var(--card); }
+  .stick.stuck { box-shadow:0 3px 10px rgba(0,0,0,.14); }
+  .mini { display:none; align-items:center; gap:10px; padding:8px 16px; background:var(--hb); color:var(--hink); }
+  .stuck .mini { display:flex; }
+  .mini-art { width:32px; height:32px; border-radius:50%; background:#fff; object-fit:contain; }
+  .mini b { font-size:18px; }
+  .mini-chip { margin-left:auto; background:#fff; color:#222224; }
+  .search button[type="submit"] { background:var(--btn); }
+  h3 { margin:22px 0 8px; font-size:15px; color:var(--accent); }
   hr { border:0; border-top:1px solid var(--line); margin:20px 0 0; }
   dl { display:grid; grid-template-columns:auto 1fr; gap:6px 16px; margin:14px 0 0; }
   dt { color:var(--muted); } dd { margin:0; }
@@ -51,7 +67,7 @@
   .stat { display:grid; grid-template-columns:8.5rem 2.4rem 1fr; gap:8px; align-items:center; padding:4px 0; }
   .stat .v { text-align:right; font-variant-numeric:tabular-nums; font-weight:600; }
   .bar { height:10px; background:var(--track); border-radius:5px; overflow:hidden; }
-  .bar i { display:block; height:100%; background:var(--blue); border-radius:5px; }
+  .bar i { display:block; height:100%; background:var(--accent); border-radius:5px; }
   .total { display:flex; justify-content:space-between; border-top:1px solid var(--line); margin-top:6px; padding-top:8px; font-weight:600; }
   ul.evo { list-style:none; margin:0; padding:0; }
   .evo li { margin:0 0 6px; }
@@ -64,24 +80,24 @@
   .pill.me { background:var(--red); border-color:var(--red); color:#fff; }
   .num { font-size:12px; color:var(--muted); margin:3px 0 0 4px; }
   .note { color:var(--muted); font-size:14px; margin:0; }
-  .tabs { display:flex; gap:2px; overflow-x:auto; margin:18px -16px 0; padding:0 10px;
+  .tabs { display:flex; gap:2px; overflow-x:auto; margin:0; padding:0 10px;
     border-bottom:1px solid var(--line); scrollbar-width:none; }
   .tabs::-webkit-scrollbar { display:none; }
   .tab { flex:none; background:none; color:var(--muted); border-radius:0; padding:12px 14px;
     border-bottom:3px solid transparent; margin-bottom:-1px; }
-  .tab[aria-selected="true"] { color:var(--red); border-bottom-color:var(--red); }
+  .tab[aria-selected="true"] { color:var(--accent); border-bottom-color:var(--accent); }
   #panel { padding-top:6px; }
   .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:12px; margin-top:12px; }
   figure { margin:0; }
   figure img { width:100%; aspect-ratio:1; object-fit:contain; background:var(--bg); border-radius:12px; display:block; }
   figure img.px { image-rendering:pixelated; }
   figcaption { font-size:12px; color:var(--muted); margin-top:4px; text-align:center; }
-  .genus { margin:14px 0 6px; font-size:13px; font-weight:700; letter-spacing:.4px; color:var(--red); }
+  .genus { margin:14px 0 6px; font-size:13px; font-weight:700; letter-spacing:.4px; color:var(--accent); }
   .flavor { margin:0 0 8px; font-size:18px; line-height:1.5; }
   pre.json { margin:14px 0 0; padding:12px; max-height:70vh; overflow:auto; font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;
     background:var(--bg); border-radius:10px; }
   details { border:1px solid var(--line); border-radius:12px; margin:0 0 8px; }
-  summary { padding:12px 14px; min-height:44px; cursor:pointer; font-weight:700; color:var(--red); }
+  summary { padding:12px 14px; min-height:44px; cursor:pointer; font-weight:700; color:var(--accent); }
   .enc { padding:10px 14px; border-top:1px solid var(--line); }
   .enc-top { display:flex; justify-content:space-between; gap:10px; font-weight:600; }
   .enc.cont .enc-loc { color:var(--muted); }
@@ -97,21 +113,71 @@
   .short { font-weight:600; margin:4px 0 2px; }
   .full { color:var(--muted); font-size:14px; margin:2px 0 0; }
   .tag { font-size:11px; font-weight:700; padding:2px 10px; border-radius:999px; background:#6F35FC; color:#fff; flex:none; }
+  .clear { position:absolute; right:2px; top:50%; transform:translateY(-50%); width:44px; height:44px;
+    min-height:0; padding:0; border-radius:50%; background:none; color:var(--muted); font-size:17px; }
+  .clear[hidden] { display:none; }
+  .imgbtn { display:block; width:100%; padding:0; min-height:0; border:0; background:none;
+    border-radius:12px; cursor:zoom-in; }
+  .lb { position:fixed; top:0; right:0; bottom:0; left:0; z-index:50; display:flex; align-items:center;
+    justify-content:center; background:rgba(0,0,0,.94);
+    padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px); }
+  .lb[hidden] { display:none; }
+  .lb-stage { display:flex; flex-direction:column; align-items:center; gap:12px; max-width:100%; padding:64px 16px 24px; }
+  .lb img { max-width:92vw; max-height:70vh; background:rgba(255,255,255,.06); border-radius:12px; }
+  .lb img.fit { width:min(92vw,70vh,560px); height:min(92vw,70vh,560px); object-fit:contain; }
+  .lb img.px { image-rendering:pixelated; }
+  .lb-cap { margin:0; color:#fff; font-size:14px; text-align:center; }
+  .lb-btn { position:absolute; width:44px; height:44px; min-height:0; padding:0; border-radius:50%;
+    background:rgba(255,255,255,.2); color:#fff; font-size:26px; line-height:1; }
+  .lb-btn[hidden] { display:none; }
+  .lb-close { top:calc(12px + env(safe-area-inset-top,0px)); right:12px; font-size:18px; }
+  .lb-prev, .lb-next { top:50%; margin-top:-22px; }
+  .lb-prev { left:10px; } .lb-next { right:10px; }
+  #cachebar { margin-top:auto; padding:28px 2px 8px; color:var(--muted); font-size:12px; line-height:1.5; }
+  #cachebar p { margin:0 0 6px; } #cachebar a { color:var(--blue); font-weight:600; }
+  .welcome h2 { margin:6px 0 2px; font-size:24px; }
+  .rhead { display:flex; justify-content:space-between; align-items:center; margin-top:8px; }
+  .rhead h3 { margin:14px 0 8px; }
+  .rc { display:flex; gap:12px; align-items:center; margin:0 0 8px; padding:10px; background:var(--card);
+    border:1px solid var(--line); border-radius:12px; color:var(--text); text-decoration:none; min-height:44px; }
+  .rc .th { width:48px; height:48px; border-radius:10px; flex:none; display:flex; align-items:center; justify-content:center; }
+  .rc .th img { width:40px; height:40px; object-fit:contain; }
+  .rc b { display:block; } .sub2 { font-size:13px; color:var(--muted); }
+  .ghost { display:block; width:100%; margin-top:6px; background:none; color:var(--blue); border:2px solid var(--blue); }
+  .sk { background:var(--track); border-radius:8px; animation:pulse 1.4s ease-in-out infinite; }
+  .sk-hero { background:var(--bg); }
+  @keyframes pulse { 0% { opacity:.55; } 50% { opacity:1; } 100% { opacity:.55; } }
+  @media (prefers-reduced-motion: reduce) { .sk { animation:none; } }
+  .linkbtn { background:none; color:var(--blue); padding:8px 0; min-height:44px; border-radius:0;
+    font-weight:600; text-decoration:underline; display:block; }
   noscript p { padding:16px; }
 </style>
 </head>
 <body>
-<header><h1>Pokédex</h1><p>Search the PokéAPI</p></header>
+<header>
+  <a class="home" href="#" aria-label="Pokédex home">
+    <svg width="38" height="38" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="15" fill="#fff" stroke="#222224" stroke-width="2.5"/><path d="M2 17a15 15 0 0 1 30 0z" fill="#ee1515"/><path d="M2 17h30" stroke="#222224" stroke-width="2.5"/><circle cx="17" cy="17" r="5" fill="#fff" stroke="#222224" stroke-width="2.5"/></svg>
+    <div><h1>Pokédex</h1><p>Search the PokéAPI</p></div>
+  </a>
+</header>
 <main>
   <form class="search" id="form" autocomplete="off">
-    <input id="q" type="text" placeholder="Type a Pokémon name…" aria-label="Pokémon name"
-      autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="search"
-      role="combobox" aria-expanded="false" aria-controls="suggest" aria-autocomplete="list">
+    <div class="field">
+      <input id="q" type="text" placeholder="Type a Pokémon name…" aria-label="Pokémon name"
+        autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="search"
+        role="combobox" aria-expanded="false" aria-controls="suggest" aria-autocomplete="list">
+      <button type="button" id="clear" class="clear" aria-label="Clear search" hidden>✕</button>
+    </div>
     <button type="submit">Search</button>
     <ul id="suggest" role="listbox" hidden></ul>
   </form>
   <div id="status" role="status" aria-live="polite">Loading Pokémon list…</div>
   <div id="result"></div>
+  <footer id="cachebar">
+    <p>Data from <a href="https://pokeapi.co" target="_blank" rel="noopener">PokéAPI</a>. Pokémon and Pokémon character names are trademarks of Nintendo. Unofficial fan project, not affiliated with Nintendo, Game Freak, or The Pokémon Company.</p>
+    <p><span id="cacheinfo"></span></p>
+    <button type="button" id="clearcache" class="linkbtn">Clear saved data</button>
+  </footer>
   <noscript><p>This page needs JavaScript to run.</p></noscript>
 </main>
 
@@ -137,6 +203,43 @@
     const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
     return 0.299 * r + 0.587 * g + 0.114 * b > 170 ? "#222224" : "#fff";
   }
+  /* ----- Type theming ----- */
+  const rgb = (c) => { const n = parseInt(c.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+  const toHex = (a) => "#" + a.map((v) => Math.round(v).toString(16).padStart(2, "0")).join("");
+  const mix = (a, b, t) => { const x = rgb(a), y = rgb(b); return toHex(x.map((v, i) => v + (y[i] - v) * t)); };
+  const lum = (c) => {
+    const [r, g, b] = rgb(c).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const contrast = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((p, q) => q - p); return (hi + 0.05) / (lo + 0.05); };
+  const inkFor = (c) => (contrast(c, "#222224") >= contrast(c, "#ffffff") ? "#222224" : "#ffffff");
+  // Nudge a color toward `target` until it reads clearly (4.5:1) against `bg`.
+  const tune = (c, bg, target) => { for (let i = 0; i < 25 && contrast(c, bg) < 4.5; i++) c = mix(c, target, 0.12); return c; };
+  const THEME_VARS = ["--hb", "--hink", "--hstripe", "--accent-l", "--accent-d", "--tint-l", "--tint-d", "--btn"];
+  function applyTheme(type) {
+    const st = document.documentElement.style, c = TYPE_COLORS[type];
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (!c) { THEME_VARS.forEach((v) => st.removeProperty(v)); if (meta) meta.content = "#d30f0f"; return; }
+    const ink = inkFor(c);
+    const vals = { "--hb": c, "--hink": ink, "--hstripe": mix(c, "#000000", 0.3),
+      "--accent-l": tune(c, "#ffffff", "#000000"), "--accent-d": tune(c, "#1c1c1f", "#ffffff"),
+      "--tint-l": mix(c, "#ffffff", 0.78), "--tint-d": mix(c, "#1c1c1f", 0.68),
+      "--btn": ink === "#222224" ? "#222224" : "#3b4cca" };
+    for (const k in vals) st.setProperty(k, vals[k]);
+    if (meta) meta.content = c;
+  }
+
+  /* ----- Recent searches ----- */
+  const RECENT_KEY = "pokedex:recent:v1";
+  function readRecent() {
+    try { const r = JSON.parse(localStorage.getItem(RECENT_KEY)); return Array.isArray(r) ? r : []; } catch (e) { return []; }
+  }
+  function addRecent(d) {
+    const item = { name: d.name, id: d.id, types: d.types.map((t) => t.type.name) };
+    const list = [item].concat(readRecent().filter((x) => x.name !== d.name)).slice(0, 6);
+    try { localStorage.setItem(RECENT_KEY, JSON.stringify(list)); } catch (e) { /* storage unavailable */ }
+  }
+
   // Build DOM safely: text goes in as text nodes, never as HTML.
   function h(tag, props, ...kids) {
     const el = document.createElement(tag);
@@ -154,19 +257,95 @@
   }
 
   /* ================= Data layer ================= */
-  // In-memory cache; identical in-flight requests share one promise; retries with backoff.
+  // Three tiers: memory (this visit) -> IndexedDB (saved on the device) -> network.
+  // Identical in-flight requests share one promise; network calls retry with backoff.
+  // Pokémon data almost never changes, so saved responses are kept for 30 days.
+  const DB_NAME = "pokedex-cache", STORE = "responses";
+  const SAVED_TTL = 30 * 864e5, MAX_ENTRIES = 600;
+  const stats = { net: 0, mem: 0, disk: 0 };
+  let dbPromise = null, puts = 0, infoTimer = 0;
+
+  function openDb() {
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise((resolve) => {
+      try {
+        if (typeof indexedDB === "undefined") return resolve(null);
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const st = req.result.createObjectStore(STORE, { keyPath: "url" });
+          st.createIndex("t", "t");
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = req.onblocked = () => resolve(null);
+      } catch (e) { resolve(null); }   // storage blocked: the app still works, just without saving
+    });
+    return dbPromise;
+  }
+  const reqValue = (r) => new Promise((res) => { r.onsuccess = () => res(r.result); r.onerror = () => res(undefined); });
+
+  async function savedGet(url) {
+    const db = await openDb();
+    if (!db) return null;
+    try {
+      const rec = await reqValue(db.transaction(STORE).objectStore(STORE).get(url));
+      if (rec && Date.now() - rec.t < SAVED_TTL) return rec.data;
+      if (rec) db.transaction(STORE, "readwrite").objectStore(STORE).delete(url);   // expired
+    } catch (e) { /* treat as a miss */ }
+    return null;
+  }
+  async function savedPut(url, data) {
+    const db = await openDb();
+    if (!db) return;
+    const put = () => new Promise((res) => {
+      try {
+        const t = db.transaction(STORE, "readwrite");
+        t.objectStore(STORE).put({ url, t: Date.now(), data });
+        t.oncomplete = () => res(true);
+        t.onerror = t.onabort = () => res(false);
+      } catch (e) { res(false); }
+    });
+    if (!(await put())) { await prune(db, true); await put(); }   // out of space: drop the oldest half, retry once
+    else if (++puts % 10 === 0) await prune(db, false);
+    scheduleInfo();
+  }
+  // Delete the oldest entries: half of them when out of space, otherwise only when over the cap.
+  async function prune(db, force) {
+    try {
+      const n = await reqValue(db.transaction(STORE).objectStore(STORE).count());
+      let drop = force ? Math.ceil(n / 2) : n - Math.floor(MAX_ENTRIES * 0.8);
+      if (!(drop > 0) || (!force && n <= MAX_ENTRIES)) return;
+      await new Promise((res) => {
+        const t = db.transaction(STORE, "readwrite");
+        const cur = t.objectStore(STORE).index("t").openCursor();   // oldest first
+        cur.onsuccess = () => { const c = cur.result; if (c && drop-- > 0) { c.delete(); c.continue(); } };
+        t.oncomplete = t.onerror = t.onabort = () => res();
+      });
+    } catch (e) { /* pruning is best effort */ }
+  }
+  async function savedCount() {
+    const db = await openDb();
+    if (!db) return null;
+    const n = await reqValue(db.transaction(STORE).objectStore(STORE).count());
+    return n === undefined ? null : n;
+  }
+
   const cache = new Map();
   function api(pathOrUrl) {
     const url = pathOrUrl.startsWith("http") ? pathOrUrl : API + pathOrUrl;
-    if (cache.has(url)) return cache.get(url);
+    if (cache.has(url)) { stats.mem++; scheduleInfo(); return cache.get(url); }
     const p = (async () => {
+      const saved = await savedGet(url);
+      if (saved) { stats.disk++; scheduleInfo(); return saved; }
       let last;
       for (let i = 0; i < 3; i++) {
         try {
           const r = await fetch(url);
           if (r.status === 404) { const e = new Error("Not found"); e.status = 404; throw e; }
           if (!r.ok) throw new Error("HTTP " + r.status);
-          return await r.json();
+          const data = await r.json();
+          stats.net++;
+          savedPut(url, data);   // fire and forget; failures never affect the lookup
+          return data;
         } catch (e) {
           last = e;
           if (e.status === 404) break;
@@ -178,6 +357,29 @@
     cache.set(url, p);
     p.catch(() => cache.delete(url));
     return p;
+  }
+
+  /* ----- Saved-data footer ----- */
+  function scheduleInfo() { clearTimeout(infoTimer); infoTimer = setTimeout(renderInfo, 300); }
+  async function renderInfo() {
+    const n = await savedCount(), el = $("cacheinfo"), s = (k) => (k === 1 ? "" : "s");
+    if (!el) return;
+    el.textContent = "This visit: " + stats.net + " request" + s(stats.net) + " to PokéAPI, " + (stats.mem + stats.disk) +
+      " served from saved data. " + (n === null ? "Saving to this device isn’t available here."
+      : "Saved on this device: " + n + " lookup" + s(n) + ".");
+  }
+  async function clearSaved() {
+    cache.clear();
+    const db = await openDb();
+    if (db) await new Promise((res) => {
+      const t = db.transaction(STORE, "readwrite");
+      t.objectStore(STORE).clear();
+      t.oncomplete = t.onerror = t.onabort = () => res();
+    });
+    try { localStorage.removeItem(NAMES_KEY); } catch (e) {}
+    stats.net = stats.mem = stats.disk = 0;
+    setStatus("Saved data cleared.");
+    renderInfo();
   }
 
   const NAMES_KEY = "pokedex:names:v1", NAMES_TTL = 7 * 864e5;
@@ -322,17 +524,20 @@
       return { header: pretty(name) + "  (" + locs.length + " location" + (locs.length !== 1 ? "s" : "") + ")", entries };
     });
   }
-  // Best-quality images first; SVGs skipped. Official artwork, Home renders, standard sprites, Showdown.
-  function collectImages(sp, limit = 15) {
+  // Best-quality images first. Browsers can show SVG, so Dream World art is included here.
+  function collectImages(sp, limit = 30) {
     const o = sp.other || {};
     const groups = [["Official artwork", o["official-artwork"] || {}], ["Home", o.home || {}],
+      ["Dream World", o.dream_world || {}],
       ["Standard", Object.fromEntries(Object.entries(sp).filter(([, v]) => typeof v === "string"))],
       ["Showdown", o.showdown || {}]];
     const out = [];
     for (const [label, g] of groups)
       for (const [k, url] of Object.entries(g))
-        if (typeof url === "string" && !/\.svg$/i.test(url))
-          out.push({ cap: label + " · " + k.replace(/_/g, " "), url, px: label !== "Official artwork" && label !== "Home" });
+        if (typeof url === "string") {
+          const px = label === "Standard" || label === "Showdown";   // small pixel art: keep it crisp
+          out.push({ cap: label + " · " + k.replace(/_/g, " "), url, px, fit: px || /\.svg$/i.test(url) });
+        }
     return out.slice(0, limit);
   }
   function latestEnglish(sp) {
@@ -433,8 +638,10 @@
   const S = { d: null, species: null, evo: null, enc: null, battle: null, tab: "summary" }; // state for the Pokémon on screen
   const note = (msg) => h("p", { class: "note", style: "margin-top:14px" }, msg);
 
+  let heroObs = null;
   function renderPokemon(d) {
     const types = d.types.map((t) => t.type.name);
+    applyTheme(types[0]);
     const art = (d.sprites.other && d.sprites.other["official-artwork"] && d.sprites.other["official-artwork"].front_default)
       || d.sprites.front_default || "";
     const img = h("img", { id: "art", src: art, alt: pretty(d.name), decoding: "async" });
@@ -448,15 +655,67 @@
       const next = ids[(ids.indexOf(S.tab) + (e.key === "ArrowRight" ? 1 : -1) + ids.length) % ids.length];
       setTab(next); $("tab-" + next).focus();
     });
-    $("result").replaceChildren(h("section", { class: "card" },
-      h("div", { class: "top" }, img,
-        h("div", {},
-          h("h2", { class: "name" }, pretty(d.name)),
-          h("p", { class: "id" }, "#" + pad3(d.id)),
-          h("div", { class: "chips" }, types.map((t) =>
-            h("span", { class: "chip", style: "background:" + (TYPE_COLORS[t] || "#777") + ";color:" + textOn(TYPE_COLORS[t] || "#777777") }, pretty(t)))))),
-      tabs, h("div", { id: "panel", role: "tabpanel" })));
+    const hero = h("div", { class: "hero" }, img,
+      h("div", {},
+        h("h2", { class: "name" }, pretty(d.name)),
+        h("p", { class: "id", id: "idline" }, "#" + pad3(d.id)),
+        h("div", { class: "chips" }, types.map((t) =>
+          h("span", { class: "chip", style: "background:" + (TYPE_COLORS[t] || "#777") + ";color:" + textOn(TYPE_COLORS[t] || "#777777") }, pretty(t))))));
+    // Compact bar that appears above the tabs once the hero has scrolled away.
+    const mini = h("div", { class: "mini", "aria-hidden": "true" },
+      h("img", { class: "mini-art", src: art, alt: "" }), h("b", {}, pretty(d.name)),
+      h("span", {}, "#" + pad3(d.id)), h("span", { class: "chip mini-chip" }, pretty(types[0])));
+    const stick = h("div", { class: "stick" }, mini, tabs);
+    $("result").replaceChildren(h("section", { class: "card" }, hero, stick, h("div", { id: "panel", role: "tabpanel" })));
+    if (heroObs) heroObs.disconnect();
+    if ("IntersectionObserver" in window) {
+      heroObs = new IntersectionObserver(([e]) => stick.classList.toggle("stuck", !e.isIntersecting && e.boundingClientRect.top < 0));
+      heroObs.observe(hero);
+    }
     renderPanel();
+    paintGenus();
+  }
+  function paintGenus() {
+    const el = $("idline");
+    if (!el || !S.d) return;
+    const g = S.species && S.species !== "err" ? latestEnglish(S.species).genus : "";
+    el.textContent = "#" + pad3(S.d.id) + (g ? " · " + g : "");
+  }
+
+  function renderSkeleton() {
+    const sk = (w, hgt, extra) => h("div", { class: "sk", style: "width:" + w + ";height:" + hgt + "px;" + (extra || "") });
+    $("result").replaceChildren(h("section", { class: "card", "aria-busy": "true", "aria-label": "Loading" },
+      h("div", { class: "hero sk-hero", "aria-hidden": "true" },
+        h("div", { class: "sk", style: "width:128px;height:128px;border-radius:64px;flex:none" }),
+        h("div", { style: "flex:1" }, sk("80%", 30), sk("35%", 16, "margin:10px 0"),
+          h("div", { style: "display:flex;gap:6px" }, sk("64px", 24, "border-radius:12px"), sk("64px", 24, "border-radius:12px")))),
+      h("div", { class: "stick", "aria-hidden": "true" }, h("div", { class: "tabs" }, TABS.map(([, label]) => h("span", { class: "tab" }, label)))),
+      h("div", { "aria-hidden": "true", style: "padding-top:12px" },
+        sk("55%", 16, "margin:6px 0 10px"), sk("45%", 16, "margin-bottom:10px"), sk("60%", 16, "margin-bottom:22px"),
+        sk("100%", 12, "margin-bottom:16px"), sk("80%", 12, "margin-bottom:16px"), sk("60%", 12, "margin-bottom:16px"), sk("70%", 12))));
+  }
+
+  function renderWelcome() {
+    applyTheme(null);
+    document.title = "Pokédex";
+    const rec = readRecent();
+    const rows = rec.map((r) => h("a", { class: "rc", href: "#" + encodeURIComponent(r.name) },
+      h("span", { class: "th", style: "background:" + (TYPE_COLORS[r.types[0]] || "#999") },
+        h("img", { src: SPRITES + "/" + r.id + ".png", alt: "", loading: "lazy" })),
+      h("span", {}, h("b", {}, pretty(r.name)), h("span", { class: "sub2" }, "#" + pad3(r.id) + " · " + r.types.map(pretty).join(", ")))));
+    const clearBtn = h("button", { type: "button", class: "linkbtn" }, "Clear");
+    clearBtn.addEventListener("click", () => { try { localStorage.removeItem(RECENT_KEY); } catch (e) {} renderWelcome(); });
+    const random = h("button", { type: "button", class: "ghost" }, "Surprise me with a random Pokémon");
+    random.addEventListener("click", () => {
+      if (!names.length) { setStatus("The name list is still loading…"); return; }
+      go(names[Math.floor(Math.random() * names.length)]);
+    });
+    $("result").replaceChildren(h("section", { class: "welcome" },
+      h("h2", {}, "Find a Pokémon"),
+      h("p", { class: "note" }, "Search by name, or pick up where you left off."),
+      rec.length ? h("div", {}, h("div", { class: "rhead" }, h("h3", {}, "Recent searches"), clearBtn), rows)
+                 : h("p", { class: "note", style: "margin:14px 0" }, "Your recent searches will show up here."),
+      random));
   }
 
   function setTab(id) {
@@ -486,10 +745,65 @@
   function panelImages(p) {
     const items = collectImages(S.d.sprites);
     if (!items.length) { p.replaceChildren(note("No images available.")); return; }
-    p.replaceChildren(h("div", { class: "grid" }, items.map((it) => h("figure", {},
-      h("img", { src: it.url, loading: "lazy", decoding: "async", alt: it.cap, class: it.px ? "px" : null }),
-      h("figcaption", {}, it.cap)))));
+    const grid = h("div", { class: "grid" }, items.map((it, i) => h("figure", {},
+      h("button", { type: "button", class: "imgbtn", "data-i": String(i), "aria-label": "View larger: " + it.cap },
+        h("img", { src: it.url, loading: "lazy", decoding: "async", alt: "", class: it.px ? "px" : null })),
+      h("figcaption", {}, it.cap))));
+    grid.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-i]");
+      if (btn) openViewer(items, +btn.dataset.i, btn);
+    });
+    p.replaceChildren(h("div", {}, h("p", { class: "note", style: "margin-top:10px" }, "Tap an image to enlarge it."), grid));
   }
+
+  /* ----- Image viewer (full-size image in an overlay) ----- */
+  const LB = { el: null, img: null, cap: null, items: [], i: 0, opener: null };
+  function buildViewer() {
+    const btn = (cls, label, text, fn) => {
+      const b = h("button", { type: "button", class: "lb-btn " + cls, "aria-label": label }, text);
+      b.addEventListener("click", (e) => { e.stopPropagation(); fn(); });
+      return b;
+    };
+    LB.img = h("img", { alt: "", decoding: "async" });
+    LB.cap = h("p", { class: "lb-cap" });
+    LB.prev = btn("lb-prev", "Previous image", "‹", () => stepViewer(-1));
+    LB.next = btn("lb-next", "Next image", "›", () => stepViewer(1));
+    LB.close = btn("lb-close", "Close", "✕", closeViewer);
+    LB.el = h("div", { class: "lb", role: "dialog", "aria-modal": "true", "aria-label": "Image viewer", hidden: true },
+      LB.close, LB.prev, LB.next, h("div", { class: "lb-stage" }, LB.img, LB.cap));
+    LB.el.addEventListener("click", (e) => { if (e.target === LB.el || e.target.classList.contains("lb-stage")) closeViewer(); });
+    document.body.append(LB.el);
+    document.addEventListener("keydown", (e) => {
+      if (LB.el.hidden) return;
+      if (e.key === "Escape") closeViewer();
+      else if (e.key === "ArrowLeft") stepViewer(-1);
+      else if (e.key === "ArrowRight") stepViewer(1);
+    });
+  }
+  function paintViewer() {
+    const it = LB.items[LB.i];
+    LB.img.className = (it.fit ? "fit " : "") + (it.px ? "px" : "");
+    LB.img.src = it.url;                       // the original full-size file, not a scaled copy
+    LB.img.alt = it.cap;
+    LB.cap.textContent = it.cap + "  ·  " + (LB.i + 1) + " of " + LB.items.length;
+    LB.prev.hidden = LB.next.hidden = LB.items.length < 2;
+  }
+  function openViewer(items, i, opener) {
+    if (!LB.el) buildViewer();
+    Object.assign(LB, { items, i, opener });
+    paintViewer();
+    LB.el.hidden = false;
+    document.body.style.overflow = "hidden";
+    LB.close.focus();
+  }
+  function stepViewer(dx) { LB.i = (LB.i + dx + LB.items.length) % LB.items.length; paintViewer(); }
+  function closeViewer() {
+    if (!LB.el || LB.el.hidden) return;
+    LB.el.hidden = true;
+    document.body.style.overflow = "";
+    if (LB.opener && LB.opener.isConnected) LB.opener.focus();
+  }
+
   function panelAbout(p) {
     if (S.species === null) { p.replaceChildren(note("Loading description…")); return; }
     if (S.species === "err") { p.replaceChildren(note("Couldn’t load the description.")); return; }
@@ -626,6 +940,7 @@
       const sp = await api(d.species.url);
       if (mine !== token) return;
       S.species = sp;
+      paintGenus();
       if (S.tab === "about") renderPanel();
       const chain = await api(sp.evolution_chain.url);
       if (mine !== token) return;
@@ -644,17 +959,24 @@
     if (!name) return;
     const mine = ++token;
     setStatus("Searching for " + name + "…");
+    // Skeleton only if the answer takes a moment (cached lookups never flash it).
+    const timer = setTimeout(() => { if (mine === token) renderSkeleton(); }, 150);
     try {
       const d = await getPokemon(name);
+      clearTimeout(timer);
       if (mine !== token) return;
       Object.assign(S, { d, species: null, evo: null, enc: null, battle: null });
       $("q").value = d.name;
+      syncClear();
       document.title = pretty(d.name) + " – Pokédex";
+      addRecent(d);
       renderPokemon(d);
       setStatus("Showing " + d.name + ".");
       loadSpecies(d, mine);
     } catch (e) {
+      clearTimeout(timer);
       if (mine !== token) return;
+      if (S.d) renderPokemon(S.d); else renderWelcome();   // keep what was on screen when a search fails
       setStatus(e.status === 404 ? "No Pokémon named “" + name + "” found." : "Request failed: " + e.message, true);
     }
   }
@@ -668,9 +990,10 @@
   }
 
   function route() {
+    closeViewer();
     const name = decodeURIComponent(location.hash.slice(1));
     if (name) show(name);
-    else { token++; $("result").replaceChildren(); setStatus("Search for a Pokémon to see its details."); }
+    else { token++; renderWelcome(); setStatus("Search for a Pokémon to see its details."); }
   }
 
   /* ================= Autocomplete ================= */
@@ -707,9 +1030,13 @@
     list.hidden = false;
     input.setAttribute("aria-expanded", "true");
   }
-  function choose(n) { input.value = n; closeSuggest(); input.blur(); go(n); }
+  function choose(n) { input.value = n; syncClear(); closeSuggest(); input.blur(); go(n); }
 
-  input.addEventListener("input", updateSuggest);
+  const clearBtn = $("clear");
+  function syncClear() { clearBtn.hidden = !input.value; }
+  input.addEventListener("input", () => { updateSuggest(); syncClear(); });
+  clearBtn.addEventListener("pointerdown", (e) => e.preventDefault());   // keep focus (and the keyboard) in the box
+  clearBtn.addEventListener("click", () => { input.value = ""; syncClear(); closeSuggest(); input.focus(); });
   input.addEventListener("blur", closeSuggest);
   input.addEventListener("keydown", (e) => {
     if (list.hidden) return;
@@ -722,10 +1049,12 @@
 
   /* ================= Start ================= */
   window.addEventListener("hashchange", route);
+  $("clearcache").addEventListener("click", clearSaved);
+  renderInfo();
   loadNames()
     .then((n) => { names = n; if (!location.hash.slice(1)) setStatus(n.length + " Pokémon loaded. Start typing."); })
     .catch((e) => { if (!location.hash.slice(1)) setStatus("Couldn’t load the name list (" + e.message + "). Search still works if you type the full name.", true); });
-  if (location.hash.slice(1)) route();
+  route();
 })();
 </script>
 </body>
