@@ -150,6 +150,10 @@
   @media (prefers-reduced-motion: reduce) { .sk { animation:none; } }
   .linkbtn { background:none; color:var(--blue); padding:8px 0; min-height:44px; border-radius:0;
     font-weight:600; text-decoration:underline; display:block; }
+  .cardgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(100px,1fr)); gap:10px; margin-top:12px; }
+  .cardgrid figure img { aspect-ratio:245/337; border-radius:6px; }
+  .cardsk { aspect-ratio:245/337; border-radius:6px; }
+  .cardgrid figcaption { font-size:11px; line-height:1.3; }
   noscript p { padding:16px; }
 </style>
 </head>
@@ -174,7 +178,7 @@
   <div id="status" role="status" aria-live="polite">Loading Pokémon list…</div>
   <div id="result"></div>
   <footer id="cachebar">
-    <p>Data from <a href="https://pokeapi.co" target="_blank" rel="noopener">PokéAPI</a>. Pokémon and Pokémon character names are trademarks of Nintendo. Unofficial fan project, not affiliated with Nintendo, Game Freak, or The Pokémon Company.</p>
+    <p>Data from <a href="https://pokeapi.co" target="_blank" rel="noopener">PokéAPI</a> and <a href="https://tcgdex.dev" target="_blank" rel="noopener">TCGdex</a>. Card images belong to their respective owners. Pokémon and Pokémon character names are trademarks of Nintendo. Unofficial fan project, not affiliated with Nintendo, Game Freak, or The Pokémon Company.</p>
     <p><span id="cacheinfo"></span></p>
     <button type="button" id="clearcache" class="linkbtn">Clear saved data</button>
   </footer>
@@ -187,6 +191,7 @@
 
   /* ================= Config & helpers ================= */
   const API = "https://pokeapi.co/api/v2";
+  const TCGDEX = "https://api.tcgdex.net/v2/en", CARD_TTL = 7 * 864e5;   // card lists: keep a week
   const SPRITES = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon";
   const TYPE_COLORS = {
     normal:"#A8A77A", fire:"#EE8130", water:"#6390F0", electric:"#F7D02C", grass:"#7AC74C",
@@ -283,12 +288,12 @@
   }
   const reqValue = (r) => new Promise((res) => { r.onsuccess = () => res(r.result); r.onerror = () => res(undefined); });
 
-  async function savedGet(url) {
+  async function savedGet(url, ttl = SAVED_TTL) {
     const db = await openDb();
     if (!db) return null;
     try {
       const rec = await reqValue(db.transaction(STORE).objectStore(STORE).get(url));
-      if (rec && Date.now() - rec.t < SAVED_TTL) return rec.data;
+      if (rec && Date.now() - rec.t < ttl) return rec.data;
       if (rec) db.transaction(STORE, "readwrite").objectStore(STORE).delete(url);   // expired
     } catch (e) { /* treat as a miss */ }
     return null;
@@ -330,11 +335,11 @@
   }
 
   const cache = new Map();
-  function api(pathOrUrl) {
+  function api(pathOrUrl, ttl) {
     const url = pathOrUrl.startsWith("http") ? pathOrUrl : API + pathOrUrl;
     if (cache.has(url)) { stats.mem++; scheduleInfo(); return cache.get(url); }
     const p = (async () => {
-      const saved = await savedGet(url);
+      const saved = await savedGet(url, ttl);
       if (saved) { stats.disk++; scheduleInfo(); return saved; }
       let last;
       for (let i = 0; i < 3; i++) {
@@ -634,8 +639,8 @@
   }
 
   /* ----- Tabs & panels ----- */
-  const TABS = [["summary", "Summary"], ["images", "Images"], ["about", "About"], ["catch", "Catch It"], ["battle", "Battle"], ["json", "JSON"]];
-  const S = { d: null, species: null, evo: null, enc: null, battle: null, tab: "summary" }; // state for the Pokémon on screen
+  const TABS = [["summary", "Summary"], ["images", "Images"], ["about", "About"], ["catch", "Catch It"], ["cards", "Cards"], ["battle", "Battle"], ["json", "JSON"]];
+  const S = { d: null, species: null, evo: null, enc: null, battle: null, cards: null, cardsShown: 30, tab: "summary" }; // state for the Pokémon on screen
   const note = (msg) => h("p", { class: "note", style: "margin-top:14px" }, msg);
 
   let heroObs = null;
@@ -728,7 +733,7 @@
   function renderPanel() {
     const p = $("panel");
     if (!p || !S.d) return;
-    ({ summary: panelSummary, images: panelImages, about: panelAbout, catch: panelCatch, battle: panelBattle, json: panelJson })[S.tab](p);
+    ({ summary: panelSummary, images: panelImages, about: panelAbout, catch: panelCatch, cards: panelCards, battle: panelBattle, json: panelJson })[S.tab](p);
   }
 
   function panelSummary(p) {
@@ -911,6 +916,47 @@
     if (mine === token && S.battle === B && B.game === group) { B.moves = result; if (S.tab === "battle") fillMoves(); }
   }
 
+  // Trading cards for this Pokémon from TCGdex: one list request (filtered by National Pokédex
+  // number), shown 30 at a time. Full-size images load only when a card is enlarged.
+  function panelCards(p) {
+    if (S.cards === null) {
+      S.cards = "loading";
+      const mine = token, dex = idFromUrl(S.d.species.url);
+      api(TCGDEX + "/cards?dexId=" + dex, CARD_TTL)
+        .then((r) => (Array.isArray(r) ? r.filter((c) => c.image).reverse() : []),   // newest first
+              (e) => (e.status === 404 ? [] : "err"))
+        .then((r) => { if (mine === token) { S.cards = r; S.cardsShown = 30; if (S.tab === "cards") renderPanel(); } });
+    }
+    if (S.cards === "loading") {
+      p.replaceChildren(h("div", { class: "cardgrid", "aria-busy": "true", "aria-label": "Loading cards" },
+        [1, 2, 3, 4, 5, 6].map(() => h("div", { class: "sk cardsk" }))));
+      return;
+    }
+    if (S.cards === "err") {
+      const retry = h("button", { type: "button", class: "ghost" }, "Try again");
+      retry.addEventListener("click", () => { S.cards = null; renderPanel(); });
+      p.replaceChildren(h("div", {}, note("Couldn’t load cards."), retry));
+      return;
+    }
+    const list = S.cards;
+    if (!list.length) { p.replaceChildren(note("No cards found for this Pokémon.")); return; }
+    const shown = Math.min(S.cardsShown, list.length);
+    const items = list.map((c) => ({ cap: c.name + " · " + c.id, url: c.image + "/high.webp" }));   // 600 x 825
+    const grid = h("div", { class: "cardgrid" }, list.slice(0, shown).map((c, i) => h("figure", {},
+      h("button", { type: "button", class: "imgbtn", "data-i": String(i), "aria-label": "View larger: " + c.name },
+        h("img", { src: c.image + "/low.webp", loading: "lazy", decoding: "async", alt: "" })),   // 245 x 337
+      h("figcaption", {}, c.name))));
+    grid.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-i]");
+      if (btn) openViewer(items, +btn.dataset.i, btn);
+    });
+    const more = shown < list.length ? h("button", { type: "button", class: "ghost" }, "Show more (" + (list.length - shown) + " left)") : null;
+    if (more) more.addEventListener("click", () => { S.cardsShown += 30; renderPanel(); });
+    p.replaceChildren(h("div", {},
+      h("p", { class: "note", style: "margin-top:10px" }, list.length + " card" + (list.length === 1 ? "" : "s") + ", newest first. Tap one to enlarge it."),
+      grid, more));
+  }
+
   function renderEvolution(box, rows, currentSpecies) {
     if (rows.length < 2) { box.replaceChildren(h("p", { class: "note" }, "This Pokémon doesn’t evolve.")); return; }
     box.replaceChildren(
@@ -965,7 +1011,7 @@
       const d = await getPokemon(name);
       clearTimeout(timer);
       if (mine !== token) return;
-      Object.assign(S, { d, species: null, evo: null, enc: null, battle: null });
+      Object.assign(S, { d, species: null, evo: null, enc: null, battle: null, cards: null, cardsShown: 30 });
       $("q").value = d.name;
       syncClear();
       document.title = pretty(d.name) + " – Pokédex";
