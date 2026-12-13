@@ -1,0 +1,1282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pokédex</title>
+<meta name="theme-color" content="#d30f0f">
+<style>
+  :root {
+    --bg:#f2f2f2; --card:#fff; --text:#222224; --muted:#6b6b6b; --line:#e2e2e2;
+    --red:#ee1515; --blue:#3b4cca; --yellow:#ffde00; --track:#e8e8ec; --fail:#c4161c;
+    /* theme (overridden per Pokémon type from JS) */
+    --hb:#d30f0f; --hink:#ffffff; --hstripe:#ffde00; --btn:#3b4cca;
+    --accent-l:#b30d0d; --accent-d:#ff6b70; --tint-l:#f2f2f2; --tint-d:#2a2a30;
+    --accent:var(--accent-l); --tint:var(--tint-l);
+    color-scheme: light dark; box-sizing: border-box;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#121214; --card:#1c1c1f; --text:#f2f2f2; --muted:#a0a0a6;
+            --line:#2e2e33; --blue:#8c97ff; --track:#2e2e35; --fail:#ff6b70;
+            --accent:var(--accent-d); --tint:var(--tint-d); }
+  }
+  *, *::before, *::after { box-sizing: inherit; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin:0; background:var(--bg); color:var(--text); display:flex; flex-direction:column; min-height:100vh;
+    font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px); }
+  header { background:var(--hb); color:var(--hink); border-bottom:4px solid var(--hstripe); padding:14px 16px; }
+  header .home { display:flex; align-items:center; gap:12px; max-width:648px; margin:0 auto; color:inherit; text-decoration:none; }
+  header h1 { margin:0; font-size:28px; line-height:1.1; letter-spacing:.5px; }
+  header p { margin:2px 0 0; font-size:14px; opacity:.92; }
+  main { max-width:680px; width:100%; margin:0 auto; padding:16px; flex:1; display:flex; flex-direction:column; }
+  .search { position:relative; display:flex; gap:10px; }
+  .field { position:relative; flex:1; min-width:0; }
+  input { width:100%; font-size:16px; padding:12px 44px 12px 12px; border:2px solid var(--blue);
+    border-radius:10px; background:var(--card); color:var(--text); }
+  button { font:inherit; font-weight:600; padding:12px 20px; min-height:44px; border:0;
+    border-radius:10px; background:#3b4cca; color:#fff; cursor:pointer; }
+  button:focus-visible, input:focus-visible, a:focus-visible { outline:3px solid var(--yellow); outline-offset:2px; }
+  #suggest { position:absolute; z-index:5; left:0; right:90px; top:100%; margin:4px 0 0; padding:0;
+    list-style:none; background:var(--card); border:1px solid var(--blue); border-radius:10px;
+    overflow:hidden; box-shadow:0 6px 18px rgba(0,0,0,.18); }
+  #suggest li { padding:12px 14px; min-height:44px; cursor:pointer; }
+  #suggest li[aria-selected="true"], #suggest li:hover { background:var(--bg); }
+  #status { min-height:1.4em; margin:10px 2px; color:var(--muted); font-size:14px; }
+  #status.error { color:var(--fail); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; }
+  .hero { display:flex; gap:16px; align-items:center; padding:18px 16px; border-radius:20px; background:var(--tint); }
+  #art { width:128px; height:128px; object-fit:contain; background:#fff; border-radius:50%; flex:none; }
+  .name { margin:0; font-size:32px; line-height:1.1; }
+  .id { margin:4px 0 8px; opacity:.8; }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; }
+  .chip { padding:3px 12px; border-radius:999px; font-size:13px; font-weight:700; }
+  .stick { position:sticky; top:0; z-index:4; margin:14px -16px 0; background:var(--card); }
+  .stick.stuck { box-shadow:0 3px 10px rgba(0,0,0,.14); }
+  .mini { display:none; align-items:center; gap:10px; padding:8px 16px; background:var(--hb); color:var(--hink); }
+  .stuck .mini { display:flex; }
+  .mini-art { width:32px; height:32px; border-radius:50%; background:#fff; object-fit:contain; }
+  .mini b { font-size:18px; }
+  .mini-chip { margin-left:auto; background:#fff; color:#222224; }
+  .search button[type="submit"] { background:var(--btn); }
+  h3 { margin:22px 0 8px; font-size:15px; color:var(--accent); }
+  hr { border:0; border-top:1px solid var(--line); margin:20px 0 0; }
+  dl { display:grid; grid-template-columns:auto 1fr; gap:6px 16px; margin:14px 0 0; }
+  dt { color:var(--muted); } dd { margin:0; }
+  .hidden-tag { color:var(--muted); font-size:13px; }
+  .stat { display:grid; grid-template-columns:8.5rem 2.4rem 1fr; gap:8px; align-items:center; padding:4px 0; }
+  .stat .v { text-align:right; font-variant-numeric:tabular-nums; font-weight:600; }
+  .bar { height:10px; background:var(--track); border-radius:5px; overflow:hidden; }
+  .bar i { display:block; height:100%; background:var(--accent); border-radius:5px; }
+  .total { display:flex; justify-content:space-between; border-top:1px solid var(--line); margin-top:6px; padding-top:8px; font-weight:600; }
+  ul.evo { list-style:none; margin:0; padding:0; }
+  .evo li { margin:0 0 6px; }
+  .req { color:var(--muted); font-size:14px; margin:6px 0 4px; }
+  .evo-row { display:flex; align-items:center; gap:12px; }
+  .thumb { width:56px; height:56px; object-fit:contain; background:var(--bg); border-radius:12px; flex:none; }
+  .current .thumb { outline:2px solid var(--red); }
+  .pill { display:inline-block; padding:9px 20px; border:2px solid var(--blue); border-radius:999px;
+    color:var(--blue); font-weight:700; text-decoration:none; }
+  .pill.me { background:var(--red); border-color:var(--red); color:#fff; }
+  .num { font-size:12px; color:var(--muted); margin:3px 0 0 4px; }
+  .note { color:var(--muted); font-size:14px; margin:0; }
+  .tabs { display:flex; gap:2px; overflow-x:auto; margin:0; padding:0 10px;
+    border-bottom:1px solid var(--line); scrollbar-width:none; }
+  .tabs::-webkit-scrollbar { display:none; }
+  .tab { flex:none; background:none; color:var(--muted); border-radius:0; padding:12px 14px;
+    border-bottom:3px solid transparent; margin-bottom:-1px; }
+  .tab[aria-selected="true"] { color:var(--accent); border-bottom-color:var(--accent); }
+  #panel { padding-top:6px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:12px; margin-top:12px; }
+  figure { margin:0; }
+  figure img { width:100%; aspect-ratio:1; object-fit:contain; background:var(--bg); border-radius:12px; display:block; }
+  figure img.px { image-rendering:pixelated; }
+  figcaption { font-size:12px; color:var(--muted); margin-top:4px; text-align:center; }
+  .genus { margin:14px 0 6px; font-size:13px; font-weight:700; letter-spacing:.4px; color:var(--accent); }
+  .flavor { margin:0 0 8px; font-size:18px; line-height:1.5; }
+  pre.json { margin:14px 0 0; padding:12px; max-height:70vh; overflow:auto; font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;
+    background:var(--bg); border-radius:10px; }
+  details { border:1px solid var(--line); border-radius:12px; margin:0 0 8px; }
+  summary { padding:12px 14px; min-height:44px; cursor:pointer; font-weight:700; color:var(--accent); }
+  .enc { padding:10px 14px; border-top:1px solid var(--line); }
+  .enc-top { display:flex; justify-content:space-between; gap:10px; font-weight:600; }
+  .enc.cont .enc-loc { color:var(--muted); }
+  .chance { color:var(--blue); flex:none; }
+  .meta { color:var(--muted); font-size:14px; }
+  .badges { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
+  .badge { padding:2px 10px; border-radius:999px; font-size:11px; font-weight:700; letter-spacing:.3px; }
+  select { width:100%; font:inherit; padding:12px; margin:6px 0 4px; border:2px solid var(--blue);
+    border-radius:10px; background:var(--card); color:var(--text); }
+  .sub { color:var(--muted); font-size:13px; margin:-4px 0 8px; }
+  .item { padding:12px 0; border-top:1px solid var(--line); }
+  .item-top { display:flex; justify-content:space-between; align-items:center; gap:10px; font-weight:700; font-size:17px; }
+  .short { font-weight:600; margin:4px 0 2px; }
+  .full { color:var(--muted); font-size:14px; margin:2px 0 0; }
+  .tag { font-size:11px; font-weight:700; padding:2px 10px; border-radius:999px; background:#6F35FC; color:#fff; flex:none; }
+  .clear { position:absolute; right:2px; top:50%; transform:translateY(-50%); width:44px; height:44px;
+    min-height:0; padding:0; border-radius:50%; background:none; color:var(--muted); font-size:17px; }
+  .clear[hidden] { display:none; }
+  .imgbtn { display:block; width:100%; padding:0; min-height:0; border:0; background:none;
+    border-radius:12px; cursor:zoom-in; }
+  .lb { position:fixed; top:0; right:0; bottom:0; left:0; z-index:50; display:flex; align-items:center;
+    justify-content:center; background:rgba(0,0,0,.94);
+    padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px); }
+  .lb[hidden] { display:none; }
+  .lb-stage { display:flex; flex-direction:column; align-items:center; gap:12px; max-width:100%; padding:64px 16px 24px; }
+  .lb img { max-width:92vw; max-height:70vh; background:rgba(255,255,255,.06); border-radius:12px; }
+  .lb img.fit { width:min(92vw,70vh,560px); height:min(92vw,70vh,560px); object-fit:contain; }
+  .lb img.px { image-rendering:pixelated; }
+  .lb-cap { margin:0; color:#fff; font-size:14px; text-align:center; }
+  .lb-btn { position:absolute; width:44px; height:44px; min-height:0; padding:0; border-radius:50%;
+    background:rgba(255,255,255,.2); color:#fff; font-size:26px; line-height:1; }
+  .lb-btn[hidden] { display:none; }
+  .lb-close { top:calc(12px + env(safe-area-inset-top,0px)); right:12px; font-size:18px; }
+  .lb-prev, .lb-next { top:50%; margin-top:-22px; }
+  .lb-prev { left:10px; } .lb-next { right:10px; }
+  #cachebar { margin-top:auto; padding:28px 2px 8px; color:var(--muted); font-size:12px; line-height:1.5; }
+  #cachebar p { margin:0 0 6px; } #cachebar a { color:var(--blue); font-weight:600; }
+  .welcome h2 { margin:6px 0 2px; font-size:24px; }
+  .rhead { display:flex; justify-content:space-between; align-items:center; margin-top:8px; }
+  .rhead h3 { margin:14px 0 8px; }
+  .rc { display:flex; gap:12px; align-items:center; margin:0 0 8px; padding:10px; background:var(--card);
+    border:1px solid var(--line); border-radius:12px; color:var(--text); text-decoration:none; min-height:44px; }
+  .rc .th { width:48px; height:48px; border-radius:10px; flex:none; display:flex; align-items:center; justify-content:center; }
+  .rc .th img { width:40px; height:40px; object-fit:contain; }
+  .rc b { display:block; } .sub2 { font-size:13px; color:var(--muted); }
+  .ghost { display:block; width:100%; margin-top:6px; background:none; color:var(--blue); border:2px solid var(--blue); }
+  .sk { background:var(--track); border-radius:8px; animation:pulse 1.4s ease-in-out infinite; }
+  .sk-hero { background:var(--bg); }
+  @keyframes pulse { 0% { opacity:.55; } 50% { opacity:1; } 100% { opacity:.55; } }
+  @media (prefers-reduced-motion: reduce) { .sk { animation:none; } }
+  .linkbtn { background:none; color:var(--blue); padding:8px 0; min-height:44px; border-radius:0;
+    font-weight:600; text-decoration:underline; display:block; }
+  .cardgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(100px,1fr)); gap:10px; margin-top:12px; }
+  .cardgrid figure img { aspect-ratio:245/337; border-radius:6px; }
+  .cardsk { aspect-ratio:245/337; border-radius:6px; }
+  .cardgrid figcaption { font-size:11px; line-height:1.3; }
+  .bc { display:flex; gap:14px; align-items:center; padding:14px; margin:6px 0 4px; background:var(--card);
+    border:2px solid var(--blue); border-radius:14px; color:var(--text); text-decoration:none; }
+  .bc b { display:block; font-size:17px; } .bc small { color:var(--muted); font-size:13px; }
+  .bc .ic { width:44px; height:44px; border-radius:12px; background:#3b4cca; flex:none; display:grid;
+    grid-template-columns:1fr 1fr; gap:3px; padding:10px; }
+  .bc .ic i { border:2px solid #fff; border-radius:3px; display:block; }
+  .bc .ar { margin-left:auto; font-size:22px; color:var(--blue); }
+  .bbar { display:flex; align-items:center; gap:10px; margin:0 0 6px; }
+  .bbar h2 { margin:0; font-size:22px; }
+  .back { color:var(--blue); font-weight:600; text-decoration:none; min-height:44px; display:inline-flex; align-items:center; padding-right:8px; }
+  .bgame label { display:block; font-size:13px; font-weight:600; color:var(--muted); margin-top:6px; }
+  .btype { background:var(--card); }
+  .bsum { display:flex; align-items:center; gap:10px; color:var(--text); }
+  .bsum::-webkit-details-marker { display:none; }
+  .bsum::after { content:"▸"; color:var(--muted); width:16px; text-align:center; }
+  .btype[open] > .bsum::after { content:"▾"; }
+  .sw { width:12px; height:12px; border-radius:6px; flex:none; }
+  .ct { margin-left:auto; font-size:13px; font-weight:600; color:var(--muted); }
+  .brw { display:flex; align-items:center; gap:12px; padding:8px 14px; min-height:52px; border-top:1px solid var(--line);
+    color:var(--text); text-decoration:none; }
+  .bth { width:40px; height:40px; border-radius:10px; flex:none; display:flex; align-items:center; justify-content:center; }
+  .bth img { width:36px; height:36px; object-fit:contain; }
+  .bnm b { display:block; } .bnm small { color:var(--muted); font-size:12px; }
+  .bcs { margin-left:auto; display:flex; gap:4px; flex-wrap:wrap; justify-content:flex-end; }
+  noscript p { padding:16px; }
+</style>
+</head>
+<body>
+<header>
+  <a class="home" href="#" aria-label="Pokédex home">
+    <svg width="38" height="38" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="15" fill="#fff" stroke="#222224" stroke-width="2.5"/><path d="M2 17a15 15 0 0 1 30 0z" fill="#ee1515"/><path d="M2 17h30" stroke="#222224" stroke-width="2.5"/><circle cx="17" cy="17" r="5" fill="#fff" stroke="#222224" stroke-width="2.5"/></svg>
+    <div><h1>Pokédex</h1><p>Search the PokéAPI</p></div>
+  </a>
+</header>
+<main>
+  <form class="search" id="form" autocomplete="off">
+    <div class="field">
+      <input id="q" type="text" placeholder="Type a Pokémon name…" aria-label="Pokémon name"
+        autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="search"
+        role="combobox" aria-expanded="false" aria-controls="suggest" aria-autocomplete="list">
+      <button type="button" id="clear" class="clear" aria-label="Clear search" hidden>✕</button>
+    </div>
+    <button type="submit">Search</button>
+    <ul id="suggest" role="listbox" hidden></ul>
+  </form>
+  <div id="status" role="status" aria-live="polite">Loading Pokémon list…</div>
+  <div id="result"></div>
+  <footer id="cachebar">
+    <p>Data from <a href="https://pokeapi.co" target="_blank" rel="noopener">PokéAPI</a> and <a href="https://tcgdex.dev" target="_blank" rel="noopener">TCGdex</a>. Card images belong to their respective owners. Pokémon and Pokémon character names are trademarks of Nintendo. Unofficial fan project, not affiliated with Nintendo, Game Freak, or The Pokémon Company.</p>
+    <p><span id="cacheinfo"></span></p>
+    <button type="button" id="clearcache" class="linkbtn">Clear saved data</button>
+  </footer>
+  <noscript><p>This page needs JavaScript to run.</p></noscript>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ================= Config & helpers ================= */
+  const API = "https://pokeapi.co/api/v2";
+  const TCGDEX = "https://api.tcgdex.net/v2/en", CARD_TTL = 7 * 864e5;   // card lists: keep a week
+  const SPRITES = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon";
+  const TYPE_COLORS = {
+    normal:"#A8A77A", fire:"#EE8130", water:"#6390F0", electric:"#F7D02C", grass:"#7AC74C",
+    ice:"#96D9D6", fighting:"#C22E28", poison:"#A33EA1", ground:"#E2BF65", flying:"#A98FF3",
+    psychic:"#F95587", bug:"#A6B91A", rock:"#B6A136", ghost:"#735797", dragon:"#6F35FC",
+    dark:"#705746", steel:"#B7B7CE", fairy:"#D685AD"
+  };
+  const $ = (id) => document.getElementById(id);
+  const pretty = (s) => s.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  const slug = (s) => s.trim().toLowerCase().replace(/^#/, "").replace(/\s+/g, "-");
+  const idFromUrl = (u) => parseInt(u.replace(/\/$/, "").split("/").pop(), 10) || 0;
+  const pad3 = (n) => String(n).padStart(3, "0");
+  const norm = (s) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]/g, "");   // "Farfetch’d" == "Farfetch'd"
+  function textOn(hex) {
+    const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+    return 0.299 * r + 0.587 * g + 0.114 * b > 170 ? "#222224" : "#fff";
+  }
+  /* ----- Type theming ----- */
+  const rgb = (c) => { const n = parseInt(c.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+  const toHex = (a) => "#" + a.map((v) => Math.round(v).toString(16).padStart(2, "0")).join("");
+  const mix = (a, b, t) => { const x = rgb(a), y = rgb(b); return toHex(x.map((v, i) => v + (y[i] - v) * t)); };
+  const lum = (c) => {
+    const [r, g, b] = rgb(c).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const contrast = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((p, q) => q - p); return (hi + 0.05) / (lo + 0.05); };
+  const inkFor = (c) => (contrast(c, "#222224") >= contrast(c, "#ffffff") ? "#222224" : "#ffffff");
+  // Nudge a color toward `target` until it reads clearly (4.5:1) against `bg`.
+  const tune = (c, bg, target) => { for (let i = 0; i < 25 && contrast(c, bg) < 4.5; i++) c = mix(c, target, 0.12); return c; };
+  const THEME_VARS = ["--hb", "--hink", "--hstripe", "--accent-l", "--accent-d", "--tint-l", "--tint-d", "--btn"];
+  function applyTheme(type) {
+    const st = document.documentElement.style, c = TYPE_COLORS[type];
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (!c) { THEME_VARS.forEach((v) => st.removeProperty(v)); if (meta) meta.content = "#d30f0f"; return; }
+    const ink = inkFor(c);
+    const vals = { "--hb": c, "--hink": ink, "--hstripe": mix(c, "#000000", 0.3),
+      "--accent-l": tune(c, "#ffffff", "#000000"), "--accent-d": tune(c, "#1c1c1f", "#ffffff"),
+      "--tint-l": mix(c, "#ffffff", 0.78), "--tint-d": mix(c, "#1c1c1f", 0.68),
+      "--btn": ink === "#222224" ? "#222224" : "#3b4cca" };
+    for (const k in vals) st.setProperty(k, vals[k]);
+    if (meta) meta.content = c;
+  }
+
+  /* ----- Recent searches ----- */
+  const RECENT_KEY = "pokedex:recent:v1";
+  function readRecent() {
+    try { const r = JSON.parse(localStorage.getItem(RECENT_KEY)); return Array.isArray(r) ? r : []; } catch (e) { return []; }
+  }
+  function addRecent(d) {
+    const item = { name: d.name, id: d.id, types: d.types.map((t) => t.type.name) };
+    const list = [item].concat(readRecent().filter((x) => x.name !== d.name)).slice(0, 6);
+    try { localStorage.setItem(RECENT_KEY, JSON.stringify(list)); } catch (e) { /* storage unavailable */ }
+  }
+
+  // Build DOM safely: text goes in as text nodes, never as HTML.
+  function h(tag, props, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(props || {})) {
+      if (v == null || v === false) continue;
+      if (k === "class") el.className = v;
+      else if (k === "style") el.style.cssText = v;
+      else el.setAttribute(k, v);
+    }
+    for (const kid of kids.flat(Infinity)) {
+      if (kid == null || kid === false) continue;
+      el.append(kid.nodeType ? kid : document.createTextNode(kid));
+    }
+    return el;
+  }
+
+  /* ================= Data layer ================= */
+  // Three tiers: memory (this visit) -> IndexedDB (saved on the device) -> network.
+  // Identical in-flight requests share one promise; network calls retry with backoff.
+  // Pokémon data almost never changes, so saved responses are kept for 30 days.
+  const DB_NAME = "pokedex-cache", STORE = "responses";
+  const SAVED_TTL = 30 * 864e5, MAX_ENTRIES = 600;
+  const stats = { net: 0, mem: 0, disk: 0 };
+  let dbPromise = null, puts = 0, infoTimer = 0;
+
+  function openDb() {
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise((resolve) => {
+      try {
+        if (typeof indexedDB === "undefined") return resolve(null);
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const st = req.result.createObjectStore(STORE, { keyPath: "url" });
+          st.createIndex("t", "t");
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = req.onblocked = () => resolve(null);
+      } catch (e) { resolve(null); }   // storage blocked: the app still works, just without saving
+    });
+    return dbPromise;
+  }
+  const reqValue = (r) => new Promise((res) => { r.onsuccess = () => res(r.result); r.onerror = () => res(undefined); });
+
+  async function savedGet(url, ttl = SAVED_TTL) {
+    const db = await openDb();
+    if (!db) return null;
+    try {
+      const rec = await reqValue(db.transaction(STORE).objectStore(STORE).get(url));
+      if (rec && Date.now() - rec.t < ttl) return rec.data;
+      if (rec) db.transaction(STORE, "readwrite").objectStore(STORE).delete(url);   // expired
+    } catch (e) { /* treat as a miss */ }
+    return null;
+  }
+  async function savedPut(url, data) {
+    const db = await openDb();
+    if (!db) return;
+    const put = () => new Promise((res) => {
+      try {
+        const t = db.transaction(STORE, "readwrite");
+        t.objectStore(STORE).put({ url, t: Date.now(), data });
+        t.oncomplete = () => res(true);
+        t.onerror = t.onabort = () => res(false);
+      } catch (e) { res(false); }
+    });
+    if (!(await put())) { await prune(db, true); await put(); }   // out of space: drop the oldest half, retry once
+    else if (++puts % 10 === 0) await prune(db, false);
+    scheduleInfo();
+  }
+  // Delete the oldest entries: half of them when out of space, otherwise only when over the cap.
+  async function prune(db, force) {
+    try {
+      const n = await reqValue(db.transaction(STORE).objectStore(STORE).count());
+      let drop = force ? Math.ceil(n / 2) : n - Math.floor(MAX_ENTRIES * 0.8);
+      if (!(drop > 0) || (!force && n <= MAX_ENTRIES)) return;
+      await new Promise((res) => {
+        const t = db.transaction(STORE, "readwrite");
+        const cur = t.objectStore(STORE).index("t").openCursor();   // oldest first
+        cur.onsuccess = () => { const c = cur.result; if (c && drop-- > 0) { c.delete(); c.continue(); } };
+        t.oncomplete = t.onerror = t.onabort = () => res();
+      });
+    } catch (e) { /* pruning is best effort */ }
+  }
+  async function savedCount() {
+    const db = await openDb();
+    if (!db) return null;
+    const n = await reqValue(db.transaction(STORE).objectStore(STORE).count());
+    return n === undefined ? null : n;
+  }
+
+  const cache = new Map();
+  function api(pathOrUrl, ttl) {
+    const url = pathOrUrl.startsWith("http") ? pathOrUrl : API + pathOrUrl;
+    if (cache.has(url)) { stats.mem++; scheduleInfo(); return cache.get(url); }
+    const p = (async () => {
+      const saved = await savedGet(url, ttl);
+      if (saved) { stats.disk++; scheduleInfo(); return saved; }
+      let last;
+      for (let i = 0; i < 3; i++) {
+        try {
+          const r = await fetch(url);
+          if (r.status === 404) { const e = new Error("Not found"); e.status = 404; throw e; }
+          if (!r.ok) throw new Error("HTTP " + r.status);
+          const data = await r.json();
+          stats.net++;
+          savedPut(url, data);   // fire and forget; failures never affect the lookup
+          return data;
+        } catch (e) {
+          last = e;
+          if (e.status === 404) break;
+          await new Promise((res) => setTimeout(res, 400 * 2 ** i));
+        }
+      }
+      throw last;
+    })();
+    cache.set(url, p);
+    p.catch(() => cache.delete(url));
+    return p;
+  }
+
+  /* ----- Saved-data footer ----- */
+  function scheduleInfo() { clearTimeout(infoTimer); infoTimer = setTimeout(renderInfo, 300); }
+  async function renderInfo() {
+    const n = await savedCount(), el = $("cacheinfo"), s = (k) => (k === 1 ? "" : "s");
+    if (!el) return;
+    el.textContent = "This visit: " + stats.net + " request" + s(stats.net) + " to PokéAPI, " + (stats.mem + stats.disk) +
+      " served from saved data. " + (n === null ? "Saving to this device isn’t available here."
+      : "Saved on this device: " + n + " lookup" + s(n) + ".");
+  }
+  async function clearSaved() {
+    cache.clear();
+    const db = await openDb();
+    if (db) await new Promise((res) => {
+      const t = db.transaction(STORE, "readwrite");
+      t.objectStore(STORE).clear();
+      t.oncomplete = t.onerror = t.onabort = () => res();
+    });
+    try { localStorage.removeItem(NAMES_KEY); } catch (e) {}
+    stats.net = stats.mem = stats.disk = 0;
+    setStatus("Saved data cleared.");
+    renderInfo();
+  }
+
+  const NAMES_KEY = "pokedex:names:v1", NAMES_TTL = 7 * 864e5;
+  async function loadNames() {
+    try {
+      const c = JSON.parse(localStorage.getItem(NAMES_KEY));
+      if (c && Date.now() - c.t < NAMES_TTL) return c.names;
+    } catch (e) { /* storage unavailable or corrupt: fall through */ }
+    const d = await api("/pokemon?limit=2000");
+    const names = d.results.map((p) => p.name);
+    try { localStorage.setItem(NAMES_KEY, JSON.stringify({ t: Date.now(), names })); } catch (e) {}
+    return names;
+  }
+
+  // Species names like "deoxys" differ from Pokémon names ("deoxys-normal").
+  async function getPokemon(name) {
+    try { return await api("/pokemon/" + encodeURIComponent(name)); }
+    catch (e) {
+      if (e.status !== 404) throw e;
+      try {
+        const sp = await api("/pokemon-species/" + encodeURIComponent(name));
+        const v = sp.varieties.find((x) => x.is_default);
+        if (v) return await api("/pokemon/" + v.pokemon.name);
+      } catch (_) { /* fall through */ }
+      throw e;
+    }
+  }
+
+  /* ================= Pure logic ================= */
+  function describeOne(d) {
+    const p = [], trig = d.trigger ? d.trigger.name : "";
+    if (d.min_level) p.push("Level " + d.min_level);
+    if (d.item) p.push("Use " + pretty(d.item.name));
+    if (trig === "trade") p.push("Trade" + (d.trade_species ? " for " + pretty(d.trade_species.name) : ""));
+    if (d.held_item) p.push("holding " + pretty(d.held_item.name));
+    if (d.min_happiness) p.push("happiness " + d.min_happiness + "+");
+    if (d.min_affection) p.push("affection " + d.min_affection + "+");
+    if (d.min_beauty) p.push("beauty " + d.min_beauty + "+");
+    if (d.known_move) p.push("knowing " + pretty(d.known_move.name));
+    if (d.known_move_type) p.push("knowing a " + pretty(d.known_move_type.name) + "-type move");
+    if (d.time_of_day) p.push("at " + d.time_of_day);
+    if (d.location) p.push("at " + pretty(d.location.name));
+    if (d.gender === 1 || d.gender === 2) p.push(d.gender === 1 ? "female" : "male");
+    if (d.needs_overworld_rain) p.push("while raining");
+    if (d.turn_upside_down) p.push("holding device upside down");
+    if (d.party_species) p.push("with " + pretty(d.party_species.name) + " in party");
+    if (d.party_type) p.push("with a " + pretty(d.party_type.name) + "-type in party");
+    if (d.relative_physical_stats != null)
+      p.push({ "1": "Attack > Defense", "-1": "Defense > Attack", "0": "Attack = Defense" }[d.relative_physical_stats] || "");
+    if (!p.length) p.push(!trig || trig === "level-up" ? "Level up" : pretty(trig));
+    else if (trig === "level-up" && !d.min_level) p.unshift("Level up");
+    return p.filter(Boolean).join(", ");
+  }
+  function describeEvolution(details) {
+    return [...new Set((details || []).map(describeOne).filter(Boolean))].join("  or  ");
+  }
+  function flattenChain(node, depth = 0, req = "") {
+    const rows = [{ name: node.species.name, id: idFromUrl(node.species.url), depth, req }];
+    for (const c of node.evolves_to || [])
+      rows.push(...flattenChain(c, depth + 1, describeEvolution(c.evolution_details)));
+    return rows;
+  }
+
+  /* ================= Rendering ================= */
+  function setStatus(msg, isError) {
+    const s = $("status");
+    s.textContent = msg;
+    s.className = isError ? "error" : "";
+  }
+
+  function renderSummary(d) {
+    const abilities = d.abilities.map((a, i) =>
+      h("span", {}, i ? ", " : "", pretty(a.ability.name),
+        a.is_hidden ? h("span", { class: "hidden-tag" }, " (hidden)") : null));
+    const total = d.stats.reduce((n, s) => n + s.base_stat, 0);
+    return [
+      h("dl", {},
+        h("dt", {}, "Height"), h("dd", {}, (d.height / 10).toFixed(1) + " m"),
+        h("dt", {}, "Weight"), h("dd", {}, (d.weight / 10).toFixed(1) + " kg"),
+        h("dt", {}, "Base XP"), h("dd", {}, d.base_experience == null ? "–" : String(d.base_experience)),
+        h("dt", {}, "Abilities"), h("dd", {}, abilities),
+        h("dt", {}, "Moves"), h("dd", {}, String(d.moves.length))),
+      h("h3", {}, "Base stats"),
+      d.stats.map((s) => h("div", { class: "stat" },
+        h("span", {}, s.stat.name === "hp" ? "HP" : pretty(s.stat.name)),
+        h("span", { class: "v" }, String(s.base_stat)),
+        h("div", { class: "bar", role: "presentation" },
+          h("i", { style: "width:" + Math.min(100, (s.base_stat / 255) * 100).toFixed(1) + "%" })))),
+      h("div", { class: "total" }, h("span", {}, "Total"), h("span", {}, String(total)))
+    ];
+  }
+
+  /* ----- Catch It & Images: pure logic ----- */
+  const METHODS = { walk:"Walking", surf:"Surfing", "only-one":"Single encounter", gift:"Gift",
+    "old-rod":"Old Rod", "good-rod":"Good Rod", "super-rod":"Super Rod", "rock-smash":"Rock Smash" };
+  const COND_ORDER = ["time", "season", "swarm", "radio", "radar", "slot2", "starter"];
+  const condRank = (n) => { const i = COND_ORDER.indexOf(n.split("-")[0]); return i < 0 ? 99 : i; };
+  function condBadge(name) {
+    const i = name.indexOf("-"), pre = i < 0 ? name : name.slice(0, i), rest = i < 0 ? "" : name.slice(i + 1);
+    const nice = rest ? pretty(rest) : "";
+    let label, color = "#5F6B8A";
+    if (pre === "time") { label = nice; color = { morning:"#E8912D", day:"#D9A400", night:"#3B4CCA" }[rest] || color; }
+    else if (pre === "season") { label = nice; color = "#2E9E5B"; }
+    else if (pre === "swarm") { if (rest === "yes") { label = "Swarm"; color = "#EE1515"; } else label = "No swarm"; }
+    else if (pre === "radio") label = rest === "off" ? "Radio off" : nice + " radio";
+    else if (pre === "radar") label = rest === "on" ? "PokéRadar" : "No radar";
+    else if (pre === "slot2") label = rest === "none" ? "No GBA game" : nice + " in GBA slot";
+    else if (pre === "starter") label = "Starter: " + nice;
+    else label = pretty(name);
+    return { label: label.toUpperCase(), color };
+  }
+  // Games -> locations -> ways to find it. Slots with the same method + conditions add together.
+  function buildCatch(encs) {
+    const games = {};
+    for (const area of encs) {
+      const loc = pretty(area.location_area.name);
+      for (const vd of area.version_details || []) {
+        const v = vd.version, g = games[v.name] || (games[v.name] = { id: idFromUrl(v.url), locs: {} });
+        const groups = g.locs[loc] || (g.locs[loc] = {});
+        for (const ed of vd.encounter_details || []) {
+          const conds = (ed.condition_values || []).map((c) => c.name).sort();
+          const key = ed.method.name + "|" + conds.join(",");
+          const info = groups[key] || (groups[key] = { method: ed.method.name, conds, chance: 0, min: 999, max: 0 });
+          info.chance += ed.chance || 0;
+          info.min = Math.min(info.min, ed.min_level == null ? 999 : ed.min_level);
+          info.max = Math.max(info.max, ed.max_level || 0);
+        }
+      }
+    }
+    return Object.entries(games).sort((a, b) => a[1].id - b[1].id).map(([name, g]) => {
+      const entries = [], locs = Object.keys(g.locs).sort();
+      for (const loc of locs) {
+        Object.values(g.locs[loc]).sort((a, b) => b.chance - a.chance).forEach((info, i) => {
+          const meta = [METHODS[info.method] || pretty(info.method)];
+          if (info.max > 0) meta.push(info.min === info.max ? "Level " + info.max : "Levels " + info.min + "–" + info.max);
+          const ch = Math.min(Math.round(info.chance), 100);
+          entries.push({ location: loc, cont: i > 0, chance: ch > 0 ? ch + "%" : "", meta: meta.join("  ·  "),
+            badges: info.conds.length ? info.conds.slice().sort((x, y) => condRank(x) - condRank(y)).map(condBadge)
+                                      : [{ label: "NO CONDITIONS", color: "#9AA0A6" }] });
+        });
+      }
+      return { header: pretty(name) + "  (" + locs.length + " location" + (locs.length !== 1 ? "s" : "") + ")", entries };
+    });
+  }
+  // Best-quality images first. Browsers can show SVG, so Dream World art is included here.
+  function collectImages(sp, limit = 30) {
+    const o = sp.other || {};
+    const groups = [["Official artwork", o["official-artwork"] || {}], ["Home", o.home || {}],
+      ["Dream World", o.dream_world || {}],
+      ["Standard", Object.fromEntries(Object.entries(sp).filter(([, v]) => typeof v === "string"))],
+      ["Showdown", o.showdown || {}]];
+    const out = [];
+    for (const [label, g] of groups)
+      for (const [k, url] of Object.entries(g))
+        if (typeof url === "string") {
+          const px = label === "Standard" || label === "Showdown";   // small pixel art: keep it crisp
+          out.push({ cap: label + " · " + k.replace(/_/g, " "), url, px, fit: px || /\.svg$/i.test(url) });
+        }
+    return out.slice(0, limit);
+  }
+  function latestEnglish(sp) {
+    const en = (sp.flavor_text_entries || []).filter((e) => e.language.name === "en");
+    const g = (sp.genera || []).find((x) => x.language.name === "en");
+    const genus = g ? g.genus : "";
+    if (!en.length) return { genus, text: "No English description available.", version: "" };
+    const latest = en.reduce((a, b) => (idFromUrl(b.version.url) > idFromUrl(a.version.url) ? b : a));
+    return { genus, text: latest.flavor_text.replace(/\s+/g, " ").trim(), version: pretty(latest.version.name) };
+  }
+
+  /* ----- Battle: pure logic & data ----- */
+  const MULT = { 4:"×4", 2:"×2", 0.5:"×½", 0.25:"×¼", 0:"×0" };
+  function typeEffectiveness(payloads) {
+    const def = {}, strong = new Set();
+    for (const t of payloads) {
+      const r = t.damage_relations;
+      r.double_damage_from.forEach((x) => { def[x.name] = (def[x.name] ?? 1) * 2; });
+      r.half_damage_from.forEach((x) => { def[x.name] = (def[x.name] ?? 1) * 0.5; });
+      r.no_damage_from.forEach((x) => { def[x.name] = (def[x.name] ?? 1) * 0; });
+      r.double_damage_to.forEach((x) => strong.add(x.name));
+    }
+    const list = (f, cmp) => Object.entries(def).filter(([, m]) => f(m)).sort(cmp);
+    return {
+      weak: list((m) => m > 1, (a, b) => b[1] - a[1] || a[0].localeCompare(b[0])),
+      resist: list((m) => m > 0 && m < 1, (a, b) => a[1] - b[1] || a[0].localeCompare(b[0])),
+      immune: list((m) => m === 0, (a, b) => a[0].localeCompare(b[0])).map(([n]) => n),
+      strong: [...strong].sort()
+    };
+  }
+  const GAME_LABELS = { "red-blue":"Red / Blue", yellow:"Yellow", "gold-silver":"Gold / Silver", crystal:"Crystal",
+    "ruby-sapphire":"Ruby / Sapphire", emerald:"Emerald", "firered-leafgreen":"FireRed / LeafGreen",
+    "diamond-pearl":"Diamond / Pearl", platinum:"Platinum", "heartgold-soulsilver":"HeartGold / SoulSilver",
+    "black-white":"Black / White", colosseum:"Colosseum", xd:"XD: Gale of Darkness", "black-2-white-2":"Black 2 / White 2",
+    "x-y":"X / Y", "omega-ruby-alpha-sapphire":"Omega Ruby / Alpha Sapphire", "sun-moon":"Sun / Moon",
+    "ultra-sun-ultra-moon":"Ultra Sun / Ultra Moon", "lets-go-pikachu-lets-go-eevee":"Let’s Go Pikachu / Eevee",
+    "sword-shield":"Sword / Shield", "the-isle-of-armor":"Isle of Armor", "the-crown-tundra":"Crown Tundra",
+    "brilliant-diamond-and-shining-pearl":"Brilliant Diamond / Shining Pearl", "legends-arceus":"Legends: Arceus",
+    "scarlet-violet":"Scarlet / Violet", "the-teal-mask":"The Teal Mask", "the-indigo-disk":"The Indigo Disk", "legends-za":"Legends: Z-A" };
+  // Only moves learned at a specific level (level 0 = on evolution is skipped).
+  const isLevel = (x) => x.move_learn_method.name === "level-up" && (x.level_learned_at || 0) > 0;
+  function levelUpGames(d) {
+    const m = new Map();
+    for (const mv of d.moves || []) for (const x of mv.version_group_details || []) if (isLevel(x)) m.set(x.version_group.name, idFromUrl(x.version_group.url));
+    return [...m].sort((a, b) => b[1] - a[1]).map(([name]) => ({ name, label: GAME_LABELS[name] || pretty(name) }));
+  }
+  function levelUpMoves(d, group) {
+    const out = [];
+    for (const mv of d.moves || []) {
+      const x = (mv.version_group_details || []).find((y) => y.version_group.name === group && isLevel(y));
+      if (x) out.push({ name: mv.move.name, url: mv.move.url, level: x.level_learned_at });
+    }
+    return out;
+  }
+  const clean = (t) => t.replace(/\s+/g, " ").trim();
+  async function fetchMove(url) {
+    const m = await api(url);
+    const e = (m.effect_entries || []).find((x) => x.language.name === "en");
+    let t = e ? e.short_effect || e.effect || "" : "";
+    if (!t) { const f = (m.flavor_text_entries || []).filter((x) => x.language.name === "en"); if (f.length) t = f[f.length - 1].flavor_text; }
+    t = t.split("$effect_chance").join(m.effect_chance == null ? "" : m.effect_chance);
+    return { name: m.name, type: m.type.name, category: m.damage_class.name, power: m.power, accuracy: m.accuracy, pp: m.pp, desc: clean(t) };
+  }
+  // Best damaging moves first: power x accuracy, x1.5 for same-type (STAB). Status moves fill leftover spots.
+  function rankMoves(moves, own, limit = 15) {
+    const all = moves.filter(Boolean).map((m) => ({ ...m, stab: !!m.power && own.includes(m.type) }));
+    const score = (m) => m.power * ((m.accuracy || 100) / 100) * (m.stab ? 1.5 : 1);
+    const dmg = all.filter((m) => m.power).sort((a, b) => score(b) - score(a));
+    const status = all.filter((m) => !m.power).sort((a, b) => a.name.localeCompare(b.name));
+    return dmg.concat(status).slice(0, limit);
+  }
+  async function fetchAbility(entry) {
+    const base = { name: entry.ability.name, hidden: !!entry.is_hidden, slot: entry.slot || 0, short: "", full: "" };
+    try {
+      const a = await api(entry.ability.url);
+      const e = (a.effect_entries || []).find((x) => x.language.name === "en");
+      if (e) { base.short = clean(e.short_effect || ""); base.full = clean(e.effect || ""); }
+      if (!base.short && !base.full) {
+        const f = (a.flavor_text_entries || []).filter((x) => x.language.name === "en");
+        if (f.length) base.short = clean(f[f.length - 1].flavor_text);
+      }
+    } catch (err) { base.short = "Could not load details."; }
+    if (base.full === base.short) base.full = "";
+    return base;
+  }
+  // Run fn over items with at most n requests in flight; failures become null.
+  async function pool(items, fn, n = 8) {
+    const out = new Array(items.length);
+    let i = 0;
+    await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => {
+      while (i < items.length) { const k = i++; try { out[k] = await fn(items[k]); } catch (e) { out[k] = null; } }
+    }));
+    return out;
+  }
+
+  /* ----- Tabs & panels ----- */
+  const TABS = [["summary", "Summary"], ["images", "Images"], ["about", "About"], ["catch", "Catch It"], ["cards", "Cards"], ["battle", "Battle"], ["json", "JSON"]];
+  const S = { d: null, species: null, evo: null, enc: null, battle: null, cards: null, cardsShown: 30, tab: "summary" }; // state for the Pokémon on screen
+  const note = (msg) => h("p", { class: "note", style: "margin-top:14px" }, msg);
+
+  let heroObs = null;
+  function renderPokemon(d) {
+    const types = d.types.map((t) => t.type.name);
+    applyTheme(types[0]);
+    const art = (d.sprites.other && d.sprites.other["official-artwork"] && d.sprites.other["official-artwork"].front_default)
+      || d.sprites.front_default || "";
+    const img = h("img", { id: "art", src: art, alt: pretty(d.name), decoding: "async" });
+    img.addEventListener("error", () => { if (d.sprites.front_default && img.src !== d.sprites.front_default) img.src = d.sprites.front_default; });
+    const tabs = h("div", { class: "tabs", role: "tablist" }, TABS.map(([id, label]) =>
+      h("button", { type: "button", class: "tab", role: "tab", id: "tab-" + id, "data-tab": id, "aria-selected": String(id === S.tab) }, label)));
+    tabs.addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) setTab(b.dataset.tab); });
+    tabs.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+      const ids = TABS.map((t) => t[0]);
+      const next = ids[(ids.indexOf(S.tab) + (e.key === "ArrowRight" ? 1 : -1) + ids.length) % ids.length];
+      setTab(next); $("tab-" + next).focus();
+    });
+    const hero = h("div", { class: "hero" }, img,
+      h("div", {},
+        h("h2", { class: "name" }, pretty(d.name)),
+        h("p", { class: "id", id: "idline" }, "#" + pad3(d.id)),
+        h("div", { class: "chips" }, types.map((t) =>
+          h("span", { class: "chip", style: "background:" + (TYPE_COLORS[t] || "#777") + ";color:" + textOn(TYPE_COLORS[t] || "#777777") }, pretty(t))))));
+    // Compact bar that appears above the tabs once the hero has scrolled away.
+    const mini = h("div", { class: "mini", "aria-hidden": "true" },
+      h("img", { class: "mini-art", src: art, alt: "" }), h("b", {}, pretty(d.name)),
+      h("span", {}, "#" + pad3(d.id)), h("span", { class: "chip mini-chip" }, pretty(types[0])));
+    const stick = h("div", { class: "stick" }, mini, tabs);
+    $("result").replaceChildren(h("section", { class: "card" }, hero, stick, h("div", { id: "panel", role: "tabpanel" })));
+    if (heroObs) heroObs.disconnect();
+    if ("IntersectionObserver" in window) {
+      heroObs = new IntersectionObserver(([e]) => stick.classList.toggle("stuck", !e.isIntersecting && e.boundingClientRect.top < 0));
+      heroObs.observe(hero);
+    }
+    renderPanel();
+    paintGenus();
+  }
+  function paintGenus() {
+    const el = $("idline");
+    if (!el || !S.d) return;
+    const g = S.species && S.species !== "err" ? latestEnglish(S.species).genus : "";
+    el.textContent = "#" + pad3(S.d.id) + (g ? " · " + g : "");
+  }
+
+  function renderSkeleton() {
+    const sk = (w, hgt, extra) => h("div", { class: "sk", style: "width:" + w + ";height:" + hgt + "px;" + (extra || "") });
+    $("result").replaceChildren(h("section", { class: "card", "aria-busy": "true", "aria-label": "Loading" },
+      h("div", { class: "hero sk-hero", "aria-hidden": "true" },
+        h("div", { class: "sk", style: "width:128px;height:128px;border-radius:64px;flex:none" }),
+        h("div", { style: "flex:1" }, sk("80%", 30), sk("35%", 16, "margin:10px 0"),
+          h("div", { style: "display:flex;gap:6px" }, sk("64px", 24, "border-radius:12px"), sk("64px", 24, "border-radius:12px")))),
+      h("div", { class: "stick", "aria-hidden": "true" }, h("div", { class: "tabs" }, TABS.map(([, label]) => h("span", { class: "tab" }, label)))),
+      h("div", { "aria-hidden": "true", style: "padding-top:12px" },
+        sk("55%", 16, "margin:6px 0 10px"), sk("45%", 16, "margin-bottom:10px"), sk("60%", 16, "margin-bottom:22px"),
+        sk("100%", 12, "margin-bottom:16px"), sk("80%", 12, "margin-bottom:16px"), sk("60%", 12, "margin-bottom:16px"), sk("70%", 12))));
+  }
+
+  function renderWelcome() {
+    applyTheme(null);
+    document.title = "Pokédex";
+    const rec = readRecent();
+    const rows = rec.map((r) => h("a", { class: "rc", href: "#" + encodeURIComponent(r.name) },
+      h("span", { class: "th", style: "background:" + (TYPE_COLORS[r.types[0]] || "#999") },
+        h("img", { src: SPRITES + "/" + r.id + ".png", alt: "", loading: "lazy" })),
+      h("span", {}, h("b", {}, pretty(r.name)), h("span", { class: "sub2" }, "#" + pad3(r.id) + " · " + r.types.map(pretty).join(", ")))));
+    const clearBtn = h("button", { type: "button", class: "linkbtn" }, "Clear");
+    clearBtn.addEventListener("click", () => { try { localStorage.removeItem(RECENT_KEY); } catch (e) {} renderWelcome(); });
+    const random = h("button", { type: "button", class: "ghost" }, "Surprise me with a random Pokémon");
+    random.addEventListener("click", () => {
+      if (!names.length) { setStatus("The name list is still loading…"); return; }
+      go(names[Math.floor(Math.random() * names.length)]);
+    });
+    $("result").replaceChildren(h("section", { class: "welcome" },
+      h("h2", {}, "Find a Pokémon"),
+      h("p", { class: "note" }, "Search by name, or pick up where you left off."),
+      h("h3", {}, "Or explore"),
+      h("a", { class: "bc", href: "#browse" },
+        h("span", { class: "ic", "aria-hidden": "true" }, h("i"), h("i"), h("i"), h("i")),
+        h("span", {}, h("b", {}, "Browse by game"), h("small", {}, "Pick a game, then explore by type")),
+        h("span", { class: "ar", "aria-hidden": "true" }, "›")),
+      rec.length ? h("div", {}, h("div", { class: "rhead" }, h("h3", {}, "Recent searches"), clearBtn), rows)
+                 : h("p", { class: "note", style: "margin:14px 0" }, "Your recent searches will show up here."),
+      random));
+  }
+
+  function setTab(id) {
+    S.tab = id;
+    document.querySelectorAll(".tab").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === id)));
+    $("tab-" + id).scrollIntoView({ block: "nearest", inline: "nearest" });
+    renderPanel();
+  }
+
+  function renderPanel() {
+    const p = $("panel");
+    if (!p || !S.d) return;
+    ({ summary: panelSummary, images: panelImages, about: panelAbout, catch: panelCatch, cards: panelCards, battle: panelBattle, json: panelJson })[S.tab](p);
+  }
+
+  function panelSummary(p) {
+    p.replaceChildren(h("div", {}, renderSummary(S.d), h("h3", {}, "Evolutions"), h("div", { id: "evo" })));
+    fillEvo();
+  }
+  function fillEvo() {
+    const box = $("evo");
+    if (!box) return;
+    if (S.evo === null) box.replaceChildren(h("p", { class: "note" }, "Loading evolutions…"));
+    else if (S.evo === "err") box.replaceChildren(h("p", { class: "note" }, "Couldn’t load evolutions."));
+    else renderEvolution(box, S.evo, S.d.species.name);
+  }
+  function panelImages(p) {
+    const items = collectImages(S.d.sprites);
+    if (!items.length) { p.replaceChildren(note("No images available.")); return; }
+    const grid = h("div", { class: "grid" }, items.map((it, i) => h("figure", {},
+      h("button", { type: "button", class: "imgbtn", "data-i": String(i), "aria-label": "View larger: " + it.cap },
+        h("img", { src: it.url, loading: "lazy", decoding: "async", alt: "", class: it.px ? "px" : null })),
+      h("figcaption", {}, it.cap))));
+    grid.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-i]");
+      if (btn) openViewer(items, +btn.dataset.i, btn);
+    });
+    p.replaceChildren(h("div", {}, h("p", { class: "note", style: "margin-top:10px" }, "Tap an image to enlarge it."), grid));
+  }
+
+  /* ----- Image viewer (full-size image in an overlay) ----- */
+  const LB = { el: null, img: null, cap: null, items: [], i: 0, opener: null };
+  function buildViewer() {
+    const btn = (cls, label, text, fn) => {
+      const b = h("button", { type: "button", class: "lb-btn " + cls, "aria-label": label }, text);
+      b.addEventListener("click", (e) => { e.stopPropagation(); fn(); });
+      return b;
+    };
+    LB.img = h("img", { alt: "", decoding: "async" });
+    LB.cap = h("p", { class: "lb-cap" });
+    LB.prev = btn("lb-prev", "Previous image", "‹", () => stepViewer(-1));
+    LB.next = btn("lb-next", "Next image", "›", () => stepViewer(1));
+    LB.close = btn("lb-close", "Close", "✕", closeViewer);
+    LB.el = h("div", { class: "lb", role: "dialog", "aria-modal": "true", "aria-label": "Image viewer", hidden: true },
+      LB.close, LB.prev, LB.next, h("div", { class: "lb-stage" }, LB.img, LB.cap));
+    LB.el.addEventListener("click", (e) => { if (e.target === LB.el || e.target.classList.contains("lb-stage")) closeViewer(); });
+    document.body.append(LB.el);
+    document.addEventListener("keydown", (e) => {
+      if (LB.el.hidden) return;
+      if (e.key === "Escape") closeViewer();
+      else if (e.key === "ArrowLeft") stepViewer(-1);
+      else if (e.key === "ArrowRight") stepViewer(1);
+    });
+  }
+  function paintViewer() {
+    const it = LB.items[LB.i];
+    LB.img.className = (it.fit ? "fit " : "") + (it.px ? "px" : "");
+    LB.img.src = it.url;                       // the original full-size file, not a scaled copy
+    LB.img.alt = it.cap;
+    LB.cap.textContent = it.cap + "  ·  " + (LB.i + 1) + " of " + LB.items.length;
+    LB.prev.hidden = LB.next.hidden = LB.items.length < 2;
+  }
+  function openViewer(items, i, opener) {
+    if (!LB.el) buildViewer();
+    Object.assign(LB, { items, i, opener });
+    paintViewer();
+    LB.el.hidden = false;
+    document.body.style.overflow = "hidden";
+    LB.close.focus();
+  }
+  function stepViewer(dx) { LB.i = (LB.i + dx + LB.items.length) % LB.items.length; paintViewer(); }
+  function closeViewer() {
+    if (!LB.el || LB.el.hidden) return;
+    LB.el.hidden = true;
+    document.body.style.overflow = "";
+    if (LB.opener && LB.opener.isConnected) LB.opener.focus();
+  }
+
+  function panelAbout(p) {
+    if (S.species === null) { p.replaceChildren(note("Loading description…")); return; }
+    if (S.species === "err") { p.replaceChildren(note("Couldn’t load the description.")); return; }
+    const e = latestEnglish(S.species);
+    p.replaceChildren(h("div", {}, e.genus ? h("p", { class: "genus" }, e.genus.toUpperCase()) : null,
+      h("p", { class: "flavor" }, e.text), e.version ? h("p", { class: "note" }, "– Pokémon " + e.version) : null));
+  }
+  function panelJson(p) { p.replaceChildren(h("pre", { class: "json" }, JSON.stringify(S.d, null, 2))); }
+  function panelCatch(p) {
+    if (S.enc === null) {                       // first visit: fetch, then redraw
+      S.enc = "loading";
+      const mine = token;
+      api(S.d.location_area_encounters).then(buildCatch)
+        .then((r) => r, () => "err")
+        .then((r) => { if (mine === token) { S.enc = r; if (S.tab === "catch") renderPanel(); } });
+    }
+    if (S.enc === "loading") { p.replaceChildren(note("Loading encounters…")); return; }
+    if (S.enc === "err") { p.replaceChildren(note("Couldn’t load encounters.")); return; }
+    if (!S.enc.length) { p.replaceChildren(note("No wild encounters found. This Pokémon may only be available by evolution, gift, or trade, or the games lack encounter data.")); return; }
+    p.replaceChildren(h("div", {}, note("Tap a game to see where to find it."),
+      h("div", { style: "margin-top:10px" }, S.enc.map((g) => h("details", { open: S.enc.length === 1 },
+        h("summary", {}, g.header),
+        g.entries.map((e) => h("div", { class: "enc" + (e.cont ? " cont" : "") },
+          h("div", { class: "enc-top" }, h("span", { class: "enc-loc" }, e.location), h("span", { class: "chance" }, e.chance)),
+          h("div", { class: "meta" }, e.meta),
+          h("div", { class: "badges" }, e.badges.map((b) =>
+            h("span", { class: "badge", style: "background:" + b.color + ";color:" + textOn(b.color) }, b.label))))))))));
+  }
+
+  function panelBattle(p) {
+    p.replaceChildren(h("div", {}, h("div", { id: "bt-types" }), h("div", { id: "bt-abil" }), h("div", { id: "bt-moves" })));
+    if (!S.battle) {
+      const mine = token, B = (S.battle = { types: null, abil: null, game: "", moves: null, games: levelUpGames(S.d) });
+      const done = (key, val, fill) => { if (mine === token && S.battle === B) { B[key] = val; fill(); } };
+      Promise.all(S.d.types.map((t) => api(t.type.url))).then(typeEffectiveness)
+        .then((r) => done("types", r, fillTypes), () => done("types", "err", fillTypes));
+      Promise.all(S.d.abilities.map(fetchAbility))
+        .then((r) => done("abil", r.sort((a, b) => a.hidden - b.hidden || a.slot - b.slot), fillAbil), () => done("abil", "err", fillAbil));
+    }
+    fillTypes(); fillAbil(); fillMoves();
+  }
+  function fillTypes() {
+    const box = $("bt-types"), t = S.battle && S.battle.types;
+    if (!box) return;
+    if (t === null) { box.replaceChildren(note("Loading type matchups…")); return; }
+    if (t === "err") { box.replaceChildren(note("Couldn’t load type matchups.")); return; }
+    const chip = (n, m) => h("span", { class: "chip", style: "background:" + (TYPE_COLORS[n] || "#777") + ";color:" + textOn(TYPE_COLORS[n] || "#777777") },
+      pretty(n) + (m == null ? "" : "  " + (MULT[m] || "×" + m)));
+    const sec = (title, sub, items, none) => [h("h3", {}, title), h("p", { class: "sub" }, sub),
+      items.length ? h("div", { class: "chips" }, items.map(([n, m]) => chip(n, m))) : h("p", { class: "note" }, none)];
+    box.replaceChildren(h("div", {},
+      sec("Weak to", "Attacks of these types do extra damage to it", t.weak, "No weaknesses"),
+      sec("Resistant to", "Takes reduced damage from these types", t.resist, "No resistances"),
+      sec("Immune to", "Takes no damage from these types", t.immune.map((n) => [n, null]), "No immunities"),
+      sec("Strong against", "Its own types hit these super effectively (×2)", t.strong.map((n) => [n, null]), "None")));
+  }
+  function fillAbil() {
+    const box = $("bt-abil"), a = S.battle && S.battle.abil;
+    if (!box) return;
+    if (a === null) { box.replaceChildren(h("h3", {}, "Abilities"), note("Loading abilities…")); return; }
+    if (a === "err" || !a.length) { box.replaceChildren(h("h3", {}, "Abilities"), note(a === "err" ? "Couldn’t load abilities." : "No abilities listed.")); return; }
+    box.replaceChildren(h("div", {}, h("h3", {}, "Abilities"),
+      h("p", { class: "sub" }, "Each ability’s trigger and effect, as described in the game data."),
+      a.map((x) => h("div", { class: "item" },
+        h("div", { class: "item-top" }, h("span", {}, pretty(x.name)), x.hidden ? h("span", { class: "tag" }, "Hidden") : null),
+        x.short ? h("p", { class: "short" }, x.short) : null,
+        x.full ? h("p", { class: "full" }, x.full) : null))));
+  }
+  function fillMoves() {
+    const box = $("bt-moves"), B = S.battle;
+    if (!box || !B) return;
+    const head = h("h3", {}, "Level-up moves");
+    if (!B.games.length) { box.replaceChildren(head, note("No level-up move data available.")); return; }
+    const sel = h("select", { "aria-label": "Choose a game" }, h("option", { value: "" }, "Choose a game…"),
+      B.games.map((g) => h("option", { value: g.name }, g.label)));
+    sel.value = B.game;
+    sel.addEventListener("change", () => pickGame(sel.value));
+    let body;
+    if (B.moves === null) body = note("Pick a game to see the moves it learns by leveling up.");
+    else if (B.moves === "loading") body = note("Loading moves…");
+    else if (B.moves === "err") body = note("Couldn’t load moves.");
+    else if (!B.moves.length) body = note("No level-up moves found for this game.");
+    else body = h("div", {}, h("p", { class: "sub", style: "margin-top:10px" },
+        "Ranked by power × accuracy, ×1.5 for same-type (STAB) moves."),
+      B.moves.map((m) => h("div", { class: "item" },
+        h("div", { class: "item-top" }, h("span", {}, pretty(m.name)),
+          h("span", { class: "chip", style: "background:" + (TYPE_COLORS[m.type] || "#777") + ";color:" + textOn(TYPE_COLORS[m.type] || "#777777") }, pretty(m.type))),
+        h("div", { class: "meta" }, [pretty(m.category), "Power " + (m.power || "–"), "Accuracy " + (m.accuracy ? m.accuracy + "%" : "–"),
+          "PP " + m.pp, m.stab ? "STAB" : null, "Level " + m.level].filter(Boolean).join("  ·  ")),
+        m.desc ? h("p", { class: "full" }, m.desc) : null)));
+    box.replaceChildren(head, sel, body);
+  }
+  async function pickGame(group) {
+    const B = S.battle, mine = token;
+    B.game = group;
+    if (!group) { B.moves = null; fillMoves(); return; }
+    B.moves = "loading"; fillMoves();
+    const chosen = levelUpMoves(S.d, group);
+    const own = S.d.types.map((t) => t.type.name);
+    let result;
+    try {
+      const infos = await pool(chosen, (c) => fetchMove(c.url));
+      result = rankMoves(infos.map((m, i) => m && { ...m, level: chosen[i].level }), own);
+    } catch (e) { result = "err"; }
+    if (mine === token && S.battle === B && B.game === group) { B.moves = result; if (S.tab === "battle") fillMoves(); }
+  }
+
+  // Trading cards for this Pokémon from TCGdex. One request to its exact-match lookup by National
+  // Pokédex number (not the loose "contains" filter, which also matched other Pokémon), then a name
+  // check as a safeguard. Shown 30 at a time; full-size images load only when a card is enlarged.
+  function panelCards(p) {
+    if (S.cards === null) {
+      S.cards = "loading";
+      const d = S.d, mine = token, dex = idFromUrl(d.species.url);
+      Promise.all([api(d.species.url).catch(() => null), api(TCGDEX + "/dex-ids/" + dex, CARD_TTL)])
+        .then(([sp, r]) => {
+          const list = Array.isArray(r) ? r : (r && r.cards) || [];
+          const en = sp && (sp.names || []).find((n) => n.language.name === "en");
+          const key = norm(en ? en.name : d.species.name);
+          return list.filter((c) => c.image && norm(c.name).includes(key)).reverse();
+        }, (e) => (e.status === 404 ? [] : "err"))
+        .then((r) => { if (mine === token) { S.cards = r; S.cardsShown = 30; if (S.tab === "cards") renderPanel(); } });
+    }
+    if (S.cards === "loading") {
+      p.replaceChildren(h("div", { class: "cardgrid", "aria-busy": "true", "aria-label": "Loading cards" },
+        [1, 2, 3, 4, 5, 6].map(() => h("div", { class: "sk cardsk" }))));
+      return;
+    }
+    if (S.cards === "err") {
+      const retry = h("button", { type: "button", class: "ghost" }, "Try again");
+      retry.addEventListener("click", () => { S.cards = null; renderPanel(); });
+      p.replaceChildren(h("div", {}, note("Couldn’t load cards."), retry));
+      return;
+    }
+    const list = S.cards;
+    if (!list.length) { p.replaceChildren(note("No cards found for this Pokémon.")); return; }
+    const shown = Math.min(S.cardsShown, list.length);
+    const items = list.map((c) => ({ cap: c.name + " · " + c.id, url: c.image + "/high.webp" }));   // 600 x 825
+    const grid = h("div", { class: "cardgrid" }, list.slice(0, shown).map((c, i) => h("figure", {},
+      h("button", { type: "button", class: "imgbtn", "data-i": String(i), "aria-label": "View larger: " + c.name },
+        h("img", { src: c.image + "/low.webp", loading: "lazy", decoding: "async", alt: "" })),   // 245 x 337
+      h("figcaption", {}, c.name))));
+    grid.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-i]");
+      if (btn) openViewer(items, +btn.dataset.i, btn);
+    });
+    const more = shown < list.length ? h("button", { type: "button", class: "ghost" }, "Show more (" + (list.length - shown) + " left)") : null;
+    if (more) more.addEventListener("click", () => { S.cardsShown += 30; renderPanel(); });
+    p.replaceChildren(h("div", {},
+      h("p", { class: "note", style: "margin-top:10px" }, list.length + " card" + (list.length === 1 ? "" : "s") + ". Tap one to enlarge it."),
+      grid, more));
+  }
+
+  function renderEvolution(box, rows, currentSpecies) {
+    if (rows.length < 2) { box.replaceChildren(h("p", { class: "note" }, "This Pokémon doesn’t evolve.")); return; }
+    box.replaceChildren(
+      h("p", { class: "note", style: "margin-bottom:8px" }, "Tap a Pokémon to view it."),
+      h("ul", { class: "evo" }, rows.map((r) => {
+        const cur = r.name === currentSpecies;
+        const thumb = h("img", { class: "thumb", loading: "lazy", decoding: "async", alt: "",
+          src: SPRITES + "/other/official-artwork/" + r.id + ".png" });
+        thumb.addEventListener("error", () => {
+          if (!thumb.dataset.fb) { thumb.dataset.fb = "1"; thumb.src = SPRITES + "/" + r.id + ".png"; }
+        });
+        return h("li", { class: cur ? "current" : "", style: "margin-left:" + r.depth * 20 + "px" },
+          r.req ? h("div", { class: "req" }, "↓  " + r.req) : null,
+          h("div", { class: "evo-row" }, thumb,
+            h("div", {},
+              cur ? h("span", { class: "pill me", "aria-current": "true" }, pretty(r.name))
+                  : h("a", { class: "pill", href: "#" + encodeURIComponent(r.name) }, pretty(r.name)),
+              h("div", { class: "num" }, "#" + pad3(r.id) + (cur ? "  ·  viewing" : "")))));
+      })));
+  }
+
+  /* ================= Browse by game ================= */
+  // Game -> its Pokédex(es) -> Pokémon, grouped by type. Type lists are global, so each is fetched once
+  // (on first open) and reused for every game.
+  const TYPE_ORDER = ["normal", "fire", "water", "electric", "grass", "ice", "fighting", "poison", "ground",
+    "flying", "psychic", "bug", "rock", "ghost", "dragon", "dark", "steel", "fairy"];
+  const BROWSE_GAMES = ["scarlet-violet", "the-indigo-disk", "the-teal-mask", "legends-arceus", "brilliant-diamond-and-shining-pearl",
+    "the-crown-tundra", "the-isle-of-armor", "sword-shield", "lets-go-pikachu-lets-go-eevee", "ultra-sun-ultra-moon", "sun-moon",
+    "omega-ruby-alpha-sapphire", "x-y", "black-2-white-2", "black-white", "heartgold-soulsilver", "platinum", "diamond-pearl",
+    "xd", "colosseum", "firered-leafgreen", "emerald", "ruby-sapphire", "crystal", "gold-silver", "yellow", "red-blue"];
+  const GAME_KEY = "pokedex:browse:game";
+  const BR = { group: "", dex: null, types: {}, pend: {}, els: {}, open: new Set(), scroll: 0 };
+  try { BR.group = localStorage.getItem(GAME_KEY) || ""; } catch (e) { /* storage unavailable */ }
+  const onBrowse = () => decodeURIComponent(location.hash.slice(1)) === "browse";
+
+  const dexName = (n) => pretty(n).replace(/ Of /g, " of ");   // "Isle of Armor"
+  async function loadDex(group) {
+    BR.dex = "loading";
+    if (onBrowse()) renderBrowse();
+    try {
+      const vg = await api("/version-group/" + group);
+      if (BR.group !== group) return;
+      if (!vg.pokedexes.length) BR.dex = "none";
+      else {
+        const dexes = await Promise.all(vg.pokedexes.map((d) => api(d.url)));
+        if (BR.group !== group) return;
+        const seen = new Map();
+        dexes.forEach((dx, di) => dx.pokemon_entries.forEach((e) => {
+          const id = idFromUrl(e.pokemon_species.url);
+          if (!seen.has(id)) seen.set(id, { id, di, name: e.pokemon_species.name, num: e.entry_number,
+            label: vg.pokedexes.length > 1 ? dexName(vg.pokedexes[di].name) : "" });
+        }));
+        BR.dex = { list: [...seen.values()].sort((a, b) => a.di - b.di || a.num - b.num), names: vg.pokedexes.map((d) => dexName(d.name)) };
+      }
+    } catch (e) {
+      if (BR.group !== group) return;
+      BR.dex = e.status === 404 ? "none" : "err";
+    }
+    if (onBrowse()) renderBrowse();
+  }
+
+  function ensureType(t) {
+    if (BR.types[t] instanceof Set) return Promise.resolve();
+    if (!BR.pend[t]) {
+      BR.pend[t] = api("/type/" + t).then(
+        (d) => { BR.types[t] = new Set(d.pokemon.map((p) => idFromUrl(p.pokemon.url)).filter((i) => i < 10000)); },  // base forms only
+        () => { BR.types[t] = "err"; })
+        .then(() => {
+          delete BR.pend[t];
+          if (TYPE_ORDER.every((x) => BR.types[x] instanceof Set)) TYPE_ORDER.forEach(fillType); else fillType(t);
+        });
+    }
+    return BR.pend[t];
+  }
+
+  function fillType(t) {
+    const el = BR.els[t], d = BR.dex, s = BR.types[t];
+    if (!el || !d || typeof d !== "object") return;
+    const ids = s instanceof Set ? d.list.filter((p) => s.has(p.id)) : null;
+    el.count.textContent = ids ? String(ids.length) : "";
+    if (!el.det.open) return;
+    const msg = (text, extra) => el.body.replaceChildren(h("div", { style: "padding:4px 14px 12px" }, h("p", { class: "note" }, text), extra));
+    if (s === "err") {
+      const retry = h("button", { type: "button", class: "ghost" }, "Try again");
+      retry.addEventListener("click", () => { delete BR.types[t]; ensureType(t); fillType(t); });
+      msg("Couldn’t load this type.", retry); return;
+    }
+    if (!ids) { msg("Loading…"); return; }
+    if (!ids.length) { msg("No Pokémon of this type in this game."); return; }
+    const all = TYPE_ORDER.every((x) => BR.types[x] instanceof Set);   // chips only once every type is known
+    el.body.replaceChildren(h("div", {}, ids.map((p) => {
+      const types = all ? TYPE_ORDER.filter((x) => BR.types[x].has(p.id)) : [];
+      return h("a", { class: "brw", href: "#" + p.id },
+        h("span", { class: "bth", style: "background:" + TYPE_COLORS[t] + "33" },
+          h("img", { src: SPRITES + "/" + p.id + ".png", alt: "", loading: "lazy", decoding: "async" })),
+        h("span", { class: "bnm" }, h("b", {}, pretty(p.name)), h("small", {}, (p.label ? p.label + " " : "") + "#" + pad3(p.num))),
+        types.length ? h("span", { class: "bcs" }, types.map((x) =>
+          h("span", { class: "chip", style: "background:" + TYPE_COLORS[x] + ";color:" + textOn(TYPE_COLORS[x]) }, pretty(x)))) : null);
+    })));
+  }
+
+  function browseList(d) {
+    const missing = TYPE_ORDER.filter((t) => !(BR.types[t] instanceof Set));
+    const allBtn = missing.length ? h("button", { type: "button", class: "linkbtn" }, "Show counts for all types (" + missing.length + " requests)") : null;
+    if (allBtn) allBtn.addEventListener("click", () => {
+      allBtn.disabled = true; allBtn.textContent = "Loading counts…";
+      pool(missing, ensureType, 6).then(() => allBtn.remove());
+    });
+    const dets = TYPE_ORDER.map((t) => {
+      const count = h("span", { class: "ct" }), body = h("div");
+      const det = h("details", { class: "btype", open: BR.open.has(t) ? "" : null },
+        h("summary", { class: "bsum" }, h("span", { class: "sw", style: "background:" + TYPE_COLORS[t] }), pretty(t), count), body);
+      det.addEventListener("toggle", () => {
+        if (det.open) { BR.open.add(t); ensureType(t); } else BR.open.delete(t);
+        fillType(t);
+      });
+      BR.els[t] = { det, count, body };
+      return det;
+    });
+    queueMicrotask(() => TYPE_ORDER.forEach((t) => { fillType(t); if (BR.open.has(t)) ensureType(t); }));
+    return h("div", {},
+      h("p", { class: "sub" }, d.names.join(", ") + (d.names.length > 1 ? " Pokédexes" : " Pokédex") + " · " + d.list.length + " Pokémon"),
+      h("p", { class: "note", style: "margin-bottom:6px" }, "Types shown are current types. A few Pokémon had different types in older games."),
+      allBtn, h("div", { style: "margin-top:8px" }, dets));
+  }
+
+  function renderBrowse() {
+    applyTheme(null);
+    document.title = "Browse by game – Pokédex";
+    BR.els = {};
+    const sel = h("select", { id: "browse-game", "aria-label": "Game" }, h("option", { value: "" }, "Choose a game…"),
+      BROWSE_GAMES.map((g) => h("option", { value: g }, GAME_LABELS[g] || pretty(g))));
+    sel.value = BR.group;
+    sel.addEventListener("change", () => {
+      BR.group = sel.value; BR.dex = null;
+      try { localStorage.setItem(GAME_KEY, BR.group); } catch (e) {}
+      if (BR.group) loadDex(BR.group); else renderBrowse();
+    });
+    const d = BR.dex;
+    let body;
+    if (!BR.group) body = note("Pick a game to see its Pokémon by type.");
+    else if (d === null || d === "loading") body = note("Loading the game’s Pokédex…");
+    else if (d === "none") body = note("PokéAPI has no Pokédex data for this game.");
+    else if (d === "err") {
+      const retry = h("button", { type: "button", class: "ghost" }, "Try again");
+      retry.addEventListener("click", () => loadDex(BR.group));
+      body = h("div", {}, note("Couldn’t load this game."), retry);
+    } else body = browseList(d);
+    const section = h("section", { class: "browse" },
+      h("div", { class: "bbar" }, h("a", { class: "back", href: "#" }, "‹ Search"), h("h2", {}, "Browse by game")),
+      h("div", { class: "bgame" }, h("label", { for: "browse-game" }, "Game"), sel), body);
+    section.addEventListener("click", (e) => { if (e.target.closest("a.brw")) BR.scroll = window.scrollY; });   // return to this spot
+    $("result").replaceChildren(section);
+    if (BR.scroll) { window.scrollTo(0, BR.scroll); BR.scroll = 0; }
+  }
+
+  /* ================= Flow ================= */
+  let token = 0; // newest search wins; older responses are ignored
+
+  async function loadSpecies(d, mine) {
+    try {
+      const sp = await api(d.species.url);
+      if (mine !== token) return;
+      S.species = sp;
+      paintGenus();
+      if (S.tab === "about") renderPanel();
+      const chain = await api(sp.evolution_chain.url);
+      if (mine !== token) return;
+      S.evo = flattenChain(chain.chain);
+    } catch (e) {
+      if (mine !== token) return;
+      if (S.species === null) S.species = "err";
+      S.evo = "err";
+    }
+    if (S.tab === "summary") fillEvo();
+    if (S.tab === "about") renderPanel();
+  }
+
+  async function show(raw) {
+    const name = slug(raw);
+    if (!name) return;
+    const mine = ++token;
+    setStatus("Searching for " + name + "…");
+    // Skeleton only if the answer takes a moment (cached lookups never flash it).
+    const timer = setTimeout(() => { if (mine === token) renderSkeleton(); }, 150);
+    try {
+      const d = await getPokemon(name);
+      clearTimeout(timer);
+      if (mine !== token) return;
+      Object.assign(S, { d, species: null, evo: null, enc: null, battle: null, cards: null, cardsShown: 30 });
+      $("q").value = d.name;
+      syncClear();
+      document.title = pretty(d.name) + " – Pokédex";
+      addRecent(d);
+      if (/^\d+$/.test(name)) { try { history.replaceState(null, "", "#" + encodeURIComponent(d.name)); } catch (e) { /* e.g. some file:// pages */ } }
+      renderPokemon(d);
+      setStatus("Showing " + d.name + ".");
+      loadSpecies(d, mine);
+    } catch (e) {
+      clearTimeout(timer);
+      if (mine !== token) return;
+      if (S.d) renderPokemon(S.d); else renderWelcome();   // keep what was on screen when a search fails
+      setStatus(e.status === 404 ? "No Pokémon named “" + name + "” found." : "Request failed: " + e.message, true);
+    }
+  }
+
+  function go(raw) {
+    const name = slug(raw);
+    if (!name) return;
+    const current = decodeURIComponent(location.hash.slice(1));
+    if (current === name) show(name); // same hash: hashchange won't fire
+    else location.hash = encodeURIComponent(name);
+  }
+
+  function route() {
+    closeViewer();
+    const name = decodeURIComponent(location.hash.slice(1));
+    if (name === "browse") {
+      token++; setStatus("");
+      renderBrowse();
+      if (BR.group && BR.dex === null) loadDex(BR.group);
+    } else if (name) show(name);
+    else { token++; renderWelcome(); setStatus("Search for a Pokémon to see its details."); }
+  }
+
+  /* ================= Autocomplete ================= */
+  let names = [], matches = [], active = -1;
+  const input = $("q"), list = $("suggest");
+
+  function closeSuggest() {
+    list.hidden = true; active = -1;
+    input.setAttribute("aria-expanded", "false");
+    input.removeAttribute("aria-activedescendant");
+  }
+  function paintActive() {
+    [...list.children].forEach((li, i) => li.setAttribute("aria-selected", String(i === active)));
+    if (active >= 0) input.setAttribute("aria-activedescendant", "opt-" + active);
+    else input.removeAttribute("aria-activedescendant");
+  }
+  function updateSuggest() {
+    const q = slug(input.value);
+    if (!q || !names.length) return closeSuggest();
+    const starts = [], contains = [];
+    for (const n of names) {
+      if (n.startsWith(q)) starts.push(n);
+      else if (n.includes(q)) contains.push(n);
+      if (starts.length >= 6) break;
+    }
+    matches = starts.concat(contains).slice(0, 6);
+    if (!matches.length || (matches.length === 1 && matches[0] === q)) return closeSuggest();
+    list.replaceChildren(...matches.map((n, i) => {
+      const li = h("li", { role: "option", id: "opt-" + i, "aria-selected": "false" }, n);
+      li.addEventListener("pointerdown", (e) => { e.preventDefault(); choose(n); });
+      return li;
+    }));
+    active = -1;
+    list.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+  }
+  function choose(n) { input.value = n; syncClear(); closeSuggest(); input.blur(); go(n); }
+
+  const clearBtn = $("clear");
+  function syncClear() { clearBtn.hidden = !input.value; }
+  input.addEventListener("input", () => { updateSuggest(); syncClear(); });
+  clearBtn.addEventListener("pointerdown", (e) => e.preventDefault());   // keep focus (and the keyboard) in the box
+  clearBtn.addEventListener("click", () => { input.value = ""; syncClear(); closeSuggest(); input.focus(); });
+  input.addEventListener("blur", closeSuggest);
+  input.addEventListener("keydown", (e) => {
+    if (list.hidden) return;
+    if (e.key === "ArrowDown") { e.preventDefault(); active = (active + 1) % matches.length; paintActive(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); active = (active - 1 + matches.length) % matches.length; paintActive(); }
+    else if (e.key === "Escape") closeSuggest();
+    else if (e.key === "Enter" && active >= 0) { e.preventDefault(); choose(matches[active]); }
+  });
+  $("form").addEventListener("submit", (e) => { e.preventDefault(); closeSuggest(); input.blur(); go(input.value); });
+
+  /* ================= Start ================= */
+  window.addEventListener("hashchange", route);
+  $("clearcache").addEventListener("click", clearSaved);
+  renderInfo();
+  loadNames()
+    .then((n) => { names = n; if (!location.hash.slice(1)) setStatus(n.length + " Pokémon loaded. Start typing."); })
+    .catch((e) => { if (!location.hash.slice(1)) setStatus("Couldn’t load the name list (" + e.message + "). Search still works if you type the full name.", true); });
+  route();
+})();
+</script>
+</body>
+</html>
