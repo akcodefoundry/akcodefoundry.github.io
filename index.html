@@ -1027,6 +1027,7 @@
   try { BR.group = localStorage.getItem(GAME_KEY) || ""; } catch (e) { /* storage unavailable */ }
   const onBrowse = () => decodeURIComponent(location.hash.slice(1)) === "browse";
 
+  const dexName = (n) => pretty(n).replace(/ Of /g, " of ");   // "Isle of Armor"
   async function loadDex(group) {
     BR.dex = "loading";
     if (onBrowse()) renderBrowse();
@@ -1041,9 +1042,9 @@
         dexes.forEach((dx, di) => dx.pokemon_entries.forEach((e) => {
           const id = idFromUrl(e.pokemon_species.url);
           if (!seen.has(id)) seen.set(id, { id, di, name: e.pokemon_species.name, num: e.entry_number,
-            label: vg.pokedexes.length > 1 ? pretty(vg.pokedexes[di].name) : "" });
+            label: vg.pokedexes.length > 1 ? dexName(vg.pokedexes[di].name) : "" });
         }));
-        BR.dex = { list: [...seen.values()].sort((a, b) => a.di - b.di || a.num - b.num), names: vg.pokedexes.map((d) => pretty(d.name)) };
+        BR.dex = { list: [...seen.values()].sort((a, b) => a.di - b.di || a.num - b.num), names: vg.pokedexes.map((d) => dexName(d.name)) };
       }
     } catch (e) {
       if (BR.group !== group) return;
