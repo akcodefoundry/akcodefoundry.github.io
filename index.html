@@ -72,6 +72,7 @@
   ul.evo { list-style:none; margin:0; padding:0; }
   .evo li { margin:0 0 6px; }
   .req { color:var(--muted); font-size:14px; margin:6px 0 4px; }
+  .req.alt { font-size:12px; margin:-2px 0 4px; }
   .evo-row { display:flex; align-items:center; gap:12px; }
   .thumb { width:56px; height:56px; object-fit:contain; background:var(--bg); border-radius:12px; flex:none; }
   .current .thumb { outline:2px solid var(--red); }
@@ -457,14 +458,43 @@
     if (d.turn_upside_down) p.push("holding device upside down");
     if (d.party_species) p.push("with " + pretty(d.party_species.name) + " in party");
     if (d.party_type) p.push("with a " + pretty(d.party_type.name) + "-type in party");
+    if (d.region) p.push("in " + pretty(d.region.name));
     if (d.relative_physical_stats != null)
       p.push({ "1": "Attack > Defense", "-1": "Defense > Attack", "0": "Attack = Defense" }[d.relative_physical_stats] || "");
     if (!p.length) p.push(!trig || trig === "level-up" ? "Level up" : pretty(trig));
     else if (trig === "level-up" && !d.min_level) p.unshift("Level up");
     return p.filter(Boolean).join(", ");
   }
+  // PokéAPI describes evolutions per species, so a regional form's method gets merged with the standard
+  // one ("Level 35 or Use Ice Stone"). For the lines where the methods differ, these entries (checked
+  // against Bulbapedia's evolution lines) say which method belongs to which form.
+  const REGIONAL_EVOS = {
+    raticate:   { standard: "Level 20", alola: "Level 20, at night" },
+    sandslash:  { standard: "Level 22", alola: "Use Ice Stone" },
+    ninetales:  { standard: "Use Fire Stone", alola: "Use Ice Stone" },
+    persian:    { standard: "Level 28", alola: "High friendship" },
+    marowak:    { standard: "Level 28", alola: "Level 28, at night, in Alola" },
+    electrode:  { standard: "Level 30", hisui: "Use Leaf Stone" },
+    slowbro:    { standard: "Level 37", galar: "Use Galarica Cuff" },
+    slowking:   { standard: "Trade holding King’s Rock", galar: "Use Galarica Wreath" },
+    darmanitan: { standard: "Level 35", galar: "Use Ice Stone" }
+  };
+  const FORM_LABELS = { alola: "Alolan form", galar: "Galarian form", hisui: "Hisuian form", paldea: "Paldean form" };
+  const formRegion = (pokemonName) => { const m = /-(alola|galar|hisui|paldea)(?:-|$)/.exec(pokemonName); return m ? m[1] : null; };
+  // The requirement to show for the Pokémon on screen, plus what the other forms do (when known).
+  function evoText(r, region) {
+    const o = REGIONAL_EVOS[r.name], mine = o && o[region || "standard"];
+    if (!mine) return { text: r.req, other: "" };
+    const me = region || "standard";
+    const other = Object.entries(o).filter(([k]) => k !== me)
+      .map(([k, v]) => (k === "standard" ? "Standard form" : FORM_LABELS[k]) + ": " + v).join("; ");
+    return { text: mine, other };
+  }
   function describeEvolution(details) {
-    return [...new Set((details || []).map(describeOne).filter(Boolean))].join("  or  ");
+    const texts = [...new Set((details || []).map(describeOne).filter(Boolean))];
+    // "X, in Alola" next to a plain "X" is the same method; keep just "X".
+    const kept = texts.filter((t) => !/, in [^,]+$/.test(t) || !texts.includes(t.replace(/, in [^,]+$/, "")));
+    return kept.join("  or  ");
   }
   function flattenChain(node, depth = 0, req = "") {
     const rows = [{ name: node.species.name, id: idFromUrl(node.species.url), depth, req }];
@@ -998,13 +1028,15 @@
       h("p", { class: "note", style: "margin-bottom:8px" }, "Tap a Pokémon to view it."),
       h("ul", { class: "evo" }, rows.map((r) => {
         const cur = r.name === currentSpecies;
+        const ev = evoText(r, formRegion(S.d.name));
         const thumb = h("img", { class: "thumb", loading: "lazy", decoding: "async", alt: "",
           src: SPRITES + "/other/official-artwork/" + r.id + ".png" });
         thumb.addEventListener("error", () => {
           if (!thumb.dataset.fb) { thumb.dataset.fb = "1"; thumb.src = SPRITES + "/" + r.id + ".png"; }
         });
         return h("li", { class: cur ? "current" : "", style: "margin-left:" + r.depth * 20 + "px" },
-          r.req ? h("div", { class: "req" }, "↓  " + r.req) : null,
+          ev.text ? h("div", { class: "req" }, "↓  " + ev.text) : null,
+          ev.other ? h("div", { class: "req alt" }, ev.other) : null,
           h("div", { class: "evo-row" }, thumb,
             h("div", {},
               cur ? h("span", { class: "pill me", "aria-current": "true" }, pretty(r.name))
